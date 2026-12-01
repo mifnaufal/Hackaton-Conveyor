@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conveyor Test Lab | Evidence Replay</title>
+<style>
+:root{color-scheme:dark;background:#161c22;color:#edf0eb;font:1rem/1.45 'Trebuchet MS',sans-serif;--line:#53636b;--amber:#ffca76;--mint:#a5e5c6}
+body{max-width:66rem;margin:1.6rem auto;padding:0 1rem}h1{font-size:1.8rem;margin:.2rem 0}p{margin:.4rem 0 1rem}
+small,output,th,.label{font-family:Consolas,monospace}small{color:var(--amber);letter-spacing:.08em}
+.controls{display:flex;flex-wrap:wrap;align-items:end;gap:.65rem;margin:1rem 0}label{display:grid;gap:.25rem}select,button{font:inherit;min-height:2.75rem;padding:.35rem .65rem;border:1px solid var(--line);border-radius:.25rem;background:#222e35;color:inherit}button{cursor:pointer}button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
+.belt{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.2rem;padding:1rem .35rem .35rem;border:1px solid var(--line);background:#0e1317}.slot{text-align:center;min-width:0;display:grid;gap:.4rem}.parcel{height:2.1rem;display:grid;place-items:center;background:#253039;color:var(--amber);font:900 1.45rem/1 Consolas,monospace}.sensor{height:2.4rem;font-size:.81rem}.active{color:var(--mint);font-weight:bold}
+.status{display:flex;flex-wrap:wrap;gap:.8rem;align-items:baseline;border-bottom:1px solid var(--line);padding:.8rem 0}#verdict:empty{display:none}#verdict{color:var(--mint);font-weight:700}#verdict[data-result=FAIL],#verdict[data-result=INVALID]{color:var(--amber)}
+#details{min-height:1.5rem;color:var(--amber)}.table{overflow-x:auto;max-height:18rem}table{width:100%;border-collapse:collapse;text-align:left}caption{text-align:left;margin:.5rem 0}th,td{border-bottom:1px solid var(--line);padding:.4rem;white-space:nowrap}thead th{position:sticky;top:0;background:#222e35}tr[aria-current=true]{background:#33444d}tr.fail td:first-child{color:var(--amber);font-weight:bold}
+</style>
+<body>
+<main>
+<small>EVIDENCE REPLAY · SIMULATION ONLY</small>
+<h1>Conveyor Test Lab</h1>
+<p id="source">Loading recorded controller traces…</p>
+<div class="controls">
+<label>Build<select id="variant"><option value="0">Fixed</option><option value="1">Known bug</option></select></label>
+<label>Scenario<select id="scenario"><option>normal</option><option>jam</option><option selected>recovery</option></select></label>
+<button id="prev" type="button">Previous tick</button><button id="next" type="button">Next tick</button><button id="jump" type="button">Jump to result</button>
+</div>
+<div class="belt" id="belt" role="img" aria-label="Simulated conveyor"></div>
+<div class="status" role="status"><output id="tick"></output><output id="motor"></output><output id="verdict"></output></div>
+<p id="details"></p>
+<div class="table" tabindex="0" aria-label="Scrollable trace"><table><caption>Recorded input and output by simulation tick</caption><thead><tr><th scope="col">Tick</th><th scope="col">In</th><th scope="col">Out</th><th scope="col">Start</th><th scope="col">Reset</th><th scope="col">Motor</th><th scope="col">State</th><th scope="col">Package</th></tr></thead><tbody id="trace"></tbody></table></div>
+</main>
+<script id="reports" type="application/json">/* LAB_REPORTS */</script>
+<script>
+'use strict';
+const get = id => document.getElementById(id);
+const binding = ['variant','scenario','prev','next','jump','belt','tick','motor','verdict','details','source','trace'];
+const ui = Object.fromEntries(binding.map(id => [id,get(id)]));
+let active = 0, reports;
+try { reports = JSON.parse(get('reports').textContent); }
+catch { ui.source.textContent = 'No report embedded. Generate an offline replay with make_demo.py.'; }
+function node(tag, text, name) {
+  const item = document.createElement(tag);
+  item.textContent = text;
+  if (name) item.className = name;
+  return item;
+}
+function selection() { return reports[Number(ui.variant.value)].scenarios.find(s => s.name === ui.scenario.value); }
+function render(scroll = false) {
+  const report = reports[Number(ui.variant.value)], sample = selection();
+  const row = sample.trace[active], issue = sample.first_failure;
+  ui.source.textContent = (report.platform === 'host' ? 'Recorded on the development host — not QNX proof.' : 'Recorded against a controller reporting QNX.') + ' The browser replays the trace, not the controller.';
+  ui.verdict.textContent = sample.verdict;
+  ui.verdict.dataset.result = sample.verdict;
+  ui.tick.textContent = row ? `Tick ${row.tick} / ${sample.trace.length}` : 'No valid ticks';
+  ui.motor.textContent = row ? `Motor ${row.motor} · ${row.state}` : '';
+  ui.details.textContent = issue ? `First failure at tick ${issue.tick}: ${issue.check}, expected ${issue.expected}, observed ${issue.actual}.` : sample.error || '';
+  ui.prev.disabled = active === 0;
+  ui.next.disabled = active >= sample.trace.length - 1;
+  ui.jump.disabled = sample.trace.length === 0;
+  ui.belt.replaceChildren(...Array.from({length:5}, (_, index) => {
+    const slot = node('div', '', 'slot');
+    slot.append(node('div', row?.position === index ? '■' : '·','parcel'));
+    const sensor = index === 0 ? 'Inlet' : index === 4 ? 'Outlet' : '';
+    const lit = index === 0 ? row?.inlet : index === 4 && row?.outlet;
+    slot.append(node('div', sensor ? `${sensor}: ${lit ? 'ON' : 'OFF'}` : '', 'sensor' + (lit ? ' active' : '')));
+    return slot;
+  }));
+  ui.belt.setAttribute('aria-label', `Simulated conveyor: ${row?.delivered ? 'package delivered' : row?.position == null ? 'no package' : `package at position ${row.position}`}`);
+  ui.trace.replaceChildren(...sample.trace.map((entry, index) => {
+    const tr = node('tr','',index === issue?.tick - 1 ? 'fail' : '');
+    if (index === active) tr.setAttribute('aria-current','true');
+    tr.append(...[entry.tick,entry.inlet,entry.outlet,entry.start,entry.reset,entry.motor,entry.state,entry.delivered ? 'delivered' : entry.position ?? '—'].map(value => node('td',String(value))));
+    return tr;
+  }));
+  if (scroll) ui.trace.querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'});
+}
+if (reports) {
+  for (const menu of [ui.variant,ui.scenario]) menu.addEventListener('change', () => {active = 0; render();});
+  ui.prev.addEventListener('click', () => {active--; render(true);});
+  ui.next.addEventListener('click', () => {active++; render(true);});
+  ui.jump.addEventListener('click', () => {const sample = selection(); active = (sample.first_failure?.tick ?? sample.trace.length) - 1; render(true);});
+  render();
+}
+</script>
+</body>
+</html>
