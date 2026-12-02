@@ -1,4 +1,4 @@
-"""Build the two variants for the host or for QNX SDP 8.0 x86-64."""
+"""Build the three controller variants for the host or for QNX SDP 8.0 x86-64."""
 import argparse
 import os
 from pathlib import Path
@@ -8,6 +8,12 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent
+# variant -> preprocessor define. The two bug builds exist only to show what the tests catch.
+VARIANTS = {'fixed': None, 'restart-bug': 'DEMO_HELD_START_BUG', 'sort-bug': 'DEMO_TRACKING_BUG'}
+
+
+def binary_name(variant):
+    return 'controller' if variant == 'fixed' else f'controller-{variant}'
 
 
 def msvc_environment():
@@ -37,18 +43,18 @@ def main():
     source = ROOT / 'controller/controller.c'
     msvc = os.name == 'nt' and not args.qnx
     env = msvc_environment() if msvc else os.environ
-    for bug in (False, True):
-        name = 'controller' + ('-bug' if bug else '') + ('.exe' if msvc else '')
+    for variant, define in VARIANTS.items():
+        name = binary_name(variant) + ('.exe' if msvc else '')
         if msvc:
             cmd = [shutil.which('cl', path=env.get('Path', env.get('PATH'))) or 'cl', '/nologo', '/W4', '/WX', '/TC',
                    '/D_CRT_SECURE_NO_WARNINGS', f'/Fe:{name}', f'/Fo:{name}.obj', str(source)]
-            if bug:
-                cmd.append('/DDEMO_HELD_START_BUG')
+            if define:
+                cmd.append('/D' + define)
         else:
             compiler = ['qcc', '-Vgcc_ntox86_64'] if args.qnx else [os.getenv('CC', 'cc')]
             cmd = compiler + ['-std=c11', '-Wall', '-Wextra', '-Werror', '-o', name, str(source)]
-            if bug:
-                cmd.append('-DDEMO_HELD_START_BUG')
+            if define:
+                cmd.append('-D' + define)
         subprocess.run(cmd, cwd=output, env=env, check=True)
         print(f'Built {output / name}', flush=True)
 

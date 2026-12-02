@@ -1,309 +1,292 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Conveyor Test Lab · Live</title>
+<title>QNX Sorting Line Test Lab · Live</title>
 <style>
-:root{color-scheme:dark;--bg:#11171a;--panel:#172024;--panel2:#1c272c;--line:#33454c;--text:#edf1ec;--muted:#a3b4ba;--mint:#9fe0bf;--warn:#ffc16b;--bad:#ff7a6b;--good:#7fd8a4;--blue:#7cb6ff;background:var(--bg);color:var(--text);font:15px/1.45 'Segoe UI',system-ui,sans-serif}
-*{box-sizing:border-box}body{margin:0}main{max-width:1200px;margin:auto;padding:22px 18px 40px}
-h1,h2{margin:0;line-height:1.2}h1{font-size:1.9rem}h2{font-size:1rem;letter-spacing:.01em}
-code,.mono,output{font-family:Consolas,'Cascadia Mono',monospace}.muted{color:var(--muted)}.small{font-size:.85rem}
-.eyebrow{font:600 .75rem Consolas,monospace;letter-spacing:.08em;color:var(--mint);text-transform:uppercase}
-header{display:flex;flex-wrap:wrap;gap:14px 28px;justify-content:space-between;align-items:flex-end;padding-bottom:16px;border-bottom:1px solid var(--line)}
-.lede{max-width:640px;margin:6px 0 0;color:#cfdad6}
-.target{font:.8rem Consolas,monospace;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);max-width:430px;overflow-wrap:anywhere}
-.target b{display:block;font:600 .72rem 'Segoe UI',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
-.target.qnx{border-color:#3f7a5f}.target.host{border-color:#8a6a2c;color:var(--warn)}.target.down{border-color:#8a3a33;color:var(--bad)}
-.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:1px}
-.build{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:16px 0}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
-.seg button{border:0;border-radius:0;background:var(--panel);min-height:40px}.seg button[aria-pressed=true]{background:#2c4a3d;color:#fff;box-shadow:inset 0 -3px 0 var(--good)}
-.seg button[data-build=bug][aria-pressed=true]{background:#4d2b26;box-shadow:inset 0 -3px 0 var(--bad)}
-#buildNote{flex-basis:100%;margin:0;color:var(--muted);font-size:.88rem}
-button{font:inherit;color:inherit;min-height:44px;border:1px solid #6d8087;background:#27353a;padding:8px 14px;border-radius:6px;cursor:pointer}
-button:disabled{opacity:.4;cursor:default}button:focus-visible{outline:2px solid var(--warn);outline-offset:2px}
-.layout{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:18px;align-items:start}
-@media(max-width:980px){.layout{grid-template-columns:1fr}}
-.stage{border:1px solid var(--line);background:#182226;border-radius:8px;overflow:hidden;transition:border-color .2s,box-shadow .2s}
-.stage.alarm{border-color:var(--bad);box-shadow:0 0 0 2px rgba(255,122,107,.25)}
-svg{display:block;width:100%;height:auto}
-.panel{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
-fieldset{border:1px solid var(--line);border-radius:8px;margin:0;padding:8px 12px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--panel)}
-legend{padding:0 6px;font:600 .72rem 'Segoe UI',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-.push.green{background:#1f5a43;border-color:#4fae82}.push.blue{background:#1f3f63;border-color:#5f93d1}
-.push.latch[aria-pressed=true]{background:#5a4a16;border-color:var(--warn);box-shadow:inset 0 3px 8px rgba(0,0,0,.45)}
-.fault{background:#4a3519;border-color:#a7793a}
-.readout{display:flex;flex-wrap:wrap;gap:8px 22px;margin:12px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
-.readout output{font-size:1.05rem;font-weight:600}.label{color:var(--muted);font-size:.8rem;margin-right:6px}
-#notice{min-height:1.4em;margin:10px 2px 0;color:var(--warn)}
-.card{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:14px 14px 12px}
-.card+.card{margin-top:14px}.card h2{margin-bottom:6px}.rule{margin:0 0 10px;color:#cfdad6}
-.verdict{border-radius:6px;padding:10px 12px;font-weight:600;border:1px solid var(--line);background:var(--panel2)}
-.verdict.ok{border-color:#3f7a5f;color:var(--good)}.verdict.fail{border-color:var(--bad);color:#ffd5cf;background:#3a1d1a}
-.verdict code{display:block;font-weight:400;margin-top:6px;color:#f3e3e0;font-size:.85rem}
-ol.steps{margin:4px 0 0;padding:0;list-style:none;counter-reset:s}
-ol.steps li{counter-increment:s;position:relative;padding:7px 0 7px 34px;color:var(--muted);border-top:1px dashed #2b3a40}
-ol.steps li:first-child{border-top:0}
-ol.steps li::before{content:counter(s);position:absolute;left:0;top:7px;width:24px;height:24px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;font:600 .8rem Consolas,monospace}
-ol.steps li.done{color:#cfdad6}ol.steps li.done::before{content:'✓';background:#244536;border-color:#3f7a5f;color:var(--good)}
-ol.steps li.now{color:var(--text)}ol.steps li.now::before{border-color:var(--warn);color:var(--warn)}
-ol.steps li.fail{color:#ffd5cf}ol.steps li.fail::before{content:'✗';background:#5c1f1a;border-color:var(--bad);color:#ffd5cf}
-ol.steps li b{color:var(--text);font-weight:600}
-#outcome{margin:10px 0 0;font-size:.9rem}
-section.loop{margin-top:22px;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:14px}
-.cycle{display:grid;grid-template-columns:200px minmax(0,1fr) 220px;gap:14px;align-items:center;margin-top:10px}
-@media(max-width:820px){.cycle{grid-template-columns:1fr}}
-.node{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--panel2)}
-.node b{display:block}.node span{color:var(--muted);font-size:.85rem}.node.qnx{border-color:#3f7a5f}
-.wire{display:flex;align-items:center;gap:10px;margin:6px 0}.wire .label{width:112px;flex:none;text-align:right}
-.frame{display:flex;gap:4px;flex-wrap:wrap}
-.f{border:1px solid #2f4148;border-radius:4px;padding:3px 7px 2px;text-align:center;min-width:56px;background:#141c1f}
-.f code{display:block;font-size:1rem;font-weight:600}.f small{display:block;font-size:.68rem;color:var(--muted);white-space:nowrap}
-.f.hi{border-color:var(--warn)}.f.run code{color:var(--good)}.f.bad code{color:var(--bad)}
-.note{margin:12px 0 0;color:var(--muted);font-size:.88rem;max-width:880px}
-section.log{margin-top:14px}
-#events{list-style:none;margin:6px 0 0;padding:0;max-height:260px;overflow:auto;font-size:.88rem}
-#events li{display:grid;grid-template-columns:56px 118px 1fr;gap:8px;padding:5px 0;border-top:1px solid #243238}
-#events .t{font-family:Consolas,monospace;color:var(--muted)}
-.k{font:600 .7rem 'Segoe UI',sans-serif;letter-spacing:.05em;text-transform:uppercase;align-self:start;padding:2px 6px;border-radius:4px;background:#25343a;justify-self:start}
-.k.controller{background:#21402f;color:var(--good)}.k.operator{background:#1f3550;color:var(--blue)}.k.fault{background:#4a3519;color:var(--warn)}.k.violation{background:#5c1f1a;color:#ffd5cf}
-footer{margin-top:22px;color:var(--muted);font-size:.82rem;border-top:1px solid var(--line);padding-top:12px}
-/* machine */
-.sensor{fill:#4a5b60}.sensor.on{fill:#ffd65a}
-.beam{stroke:#ff4d4d;stroke-width:2;stroke-dasharray:5 3;opacity:.85}.beam.cut{opacity:.12}
-.lamp{opacity:.22}.lamp.on{opacity:1}#lampRed.on{animation:blink .8s steps(2) infinite}
-.rollers{stroke:#93a7ad;stroke-width:2;stroke-linecap:round;opacity:.6}.running .rollers{animation:roll .48s linear infinite}
-#shaft{transform-box:fill-box;transform-origin:center}.running #shaft{animation:spin .5s linear infinite}
-.running #drive{fill:#5fc79f}#box{transition:transform .44s linear}
-#stopper,#jamLabel,#alarm{visibility:hidden}.jam #stopper,.jam #jamLabel,.alarm #alarm{visibility:visible}
-@keyframes roll{to{transform:translateX(22px)}}@keyframes spin{to{transform:rotate(360deg)}}@keyframes blink{50%{opacity:.25}}
-@media(prefers-reduced-motion:reduce){#box{transition:none}.running .rollers,.running #shaft,#lampRed.on{animation:none}}
+:root{color-scheme:dark;--bg:#0f1517;--panel:#162024;--panel2:#1b272b;--line:#2f4148;--text:#eef3f1;--muted:#9fb1b6;--good:#6fd69b;--bad:#ff7a6b;--warn:#ffc16b;--a:#5b9bff;--b:#f0954a;background:var(--bg);color:var(--text);font:15px/1.5 'Segoe UI',system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0}main{max-width:1240px;margin:auto;padding:20px 18px 48px}
+h1,h2,h3{margin:0;line-height:1.2}h1{font-size:2rem}h2{font-size:1.1rem}h3{font-size:.98rem}
+code,.mono{font-family:Consolas,'Cascadia Mono',monospace}.muted{color:var(--muted)}.small{font-size:.86rem}
+button{font:inherit;color:inherit;min-height:42px;border:1px solid #5d727a;background:#243238;padding:7px 14px;border-radius:8px;cursor:pointer}
+button:hover:not(:disabled){border-color:#9fb1b6}button:disabled{opacity:.4;cursor:default}button:focus-visible{outline:2px solid var(--warn);outline-offset:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between;align-items:flex-end}
+.kicker{font:700 .75rem Consolas,monospace;letter-spacing:.1em;color:#9fe0bf;text-transform:uppercase}
+.lede{margin:6px 0 0;max-width:700px;color:#d3ddda;font-size:1.05rem}
+.pill{display:inline-flex;gap:8px;align-items:center;font:.8rem Consolas,monospace;border:1px solid #3f7a5f;border-radius:999px;padding:6px 12px;background:#14231c;max-width:460px}
+.pill.host{border-color:#8a6a2c;background:#261f12;color:var(--warn)}.pill.down{border-color:#8a3a33;background:#2a1513;color:var(--bad)}
+.pill i{width:9px;height:9px;border-radius:50%;background:currentColor;flex:none}
+.how{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}
+.how div{display:flex;gap:10px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.how b{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:50%;background:#24413a;color:#9fe0bf}
+@media(max-width:820px){.how{grid-template-columns:1fr}}
+.step{display:flex;align-items:center;gap:10px;margin:22px 0 10px}.step span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;border:1px solid var(--line);font-weight:700}
+.picker{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}@media(max-width:820px){.picker{grid-template-columns:1fr}}
+.picker button{text-align:left;padding:12px 14px;min-height:72px;background:var(--panel)}
+.picker button b{display:block}.picker button small{color:var(--muted)}
+.picker button[aria-pressed=true]{border-color:var(--good);background:#16291f;box-shadow:inset 0 0 0 1px var(--good)}
+.picker button.bug[aria-pressed=true]{border-color:var(--bad);background:#2a1715;box-shadow:inset 0 0 0 1px var(--bad)}
+.machine{padding:0;overflow:hidden}
+.status{display:flex;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);font-size:1.05rem;font-weight:600}
+.status .dot{width:12px;height:12px;border-radius:50%;background:var(--muted);flex:none}
+.status.run .dot{background:var(--good)}.status.wait .dot{background:var(--warn)}.status.bad{background:#2a1513;color:#ffd5cf}.status.bad .dot{background:var(--bad)}
+.status .sub{font-weight:400;color:var(--muted);font-size:.92rem}
+#view svg{display:block;width:100%;height:auto}
+.score{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line)}
+.score div{padding:10px 14px;border-left:1px solid var(--line)}.score div:first-child{border-left:0}
+.score b{display:block;font-size:1.6rem;line-height:1.1}.score span{color:var(--muted);font-size:.82rem}
+.score .ok b{color:var(--good)}.score .no b{color:var(--bad)}
+@media(max-width:620px){.score{grid-template-columns:repeat(2,1fr)}}
+.two{display:grid;grid-template-columns:1.15fr 1fr;gap:14px}@media(max-width:980px){.two{grid-template-columns:1fr}}
+.tests{list-style:none;margin:10px 0 0;padding:0}
+.tests li{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.tests li:first-child{border-top:0}.tests p{margin:2px 0 0;color:var(--muted);font-size:.88rem}
+.chip{font:700 .75rem Consolas,monospace;padding:3px 8px;border-radius:6px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.chip.PASS{color:var(--good);border-color:#3f7a5f;background:#14231c}.chip.FAIL{color:#ffd5cf;border-color:var(--bad);background:#3a1d1a}.chip.running{color:var(--warn);border-color:#8a6a2c}
+.why{margin-top:10px;padding:10px 12px;border-radius:8px;background:#2a1513;border:1px solid #8a3a33;color:#ffd5cf;font-size:.92rem}.why.okay{background:#14231c;border-color:#3f7a5f;color:#c9f1d8}
+.why:empty{display:none}
+.groups{display:grid;gap:12px;margin-top:10px}
+.group h3{font-size:.78rem;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.group div{display:flex;flex-wrap:wrap;gap:8px}
+.g{background:#1d4a37;border-color:#4fae82}.r{background:#4d1f1b;border-color:#c25b4f}.bl{background:#1f3a5c;border-color:#5f93d1}
+.boxA{background:#1f3c6b;border-color:var(--a)}.boxB{background:#5a3417;border-color:var(--b)}.f{background:#4a3519;border-color:#a7793a}
+button[aria-pressed=true]{background:#5a4a16;border-color:var(--warn)}
+#notice{min-height:1.4em;margin:8px 0 0;color:var(--warn);font-size:.9rem}
+table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{padding:7px 8px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--muted);font-weight:600}td.cell{white-space:nowrap}
+details{margin-top:14px}summary{cursor:pointer;font-weight:600;padding:6px 0}
+.frames{display:grid;gap:8px;margin:10px 0}.frow{display:flex;flex-wrap:wrap;gap:4px;align-items:stretch}
+.frow>span{width:96px;color:var(--muted);font-size:.82rem;align-self:center}
+.fv{border:1px solid var(--line);border-radius:6px;padding:3px 7px;text-align:center;background:#11191c;min-width:62px}
+.fv b{display:block;font:700 1rem Consolas,monospace}.fv small{display:block;font-size:.68rem;color:var(--muted);white-space:nowrap}
+.fv.on{border-color:var(--warn)}
+#events{list-style:none;margin:0;padding:0;max-height:300px;overflow:auto;font-size:.88rem}
+#events li{display:grid;grid-template-columns:52px 104px 1fr;gap:8px;padding:5px 0;border-top:1px solid #223036}
+.k{font:700 .68rem 'Segoe UI',sans-serif;letter-spacing:.05em;text-transform:uppercase;padding:2px 6px;border-radius:4px;background:#25343a;justify-self:start}
+.k.controller{background:#21402f;color:var(--good)}.k.operator{background:#1f3550;color:#9cc3ff}.k.fault{background:#4a3519;color:var(--warn)}.k.violation{background:#5c1f1a;color:#ffd5cf}
+footer{margin-top:24px;color:var(--muted);font-size:.82rem;border-top:1px solid var(--line);padding-top:12px}
 </style>
 <main>
 <header>
  <div>
-  <div class="eyebrow">QNX 8.0 · Developer tooling · Hardware-free controller testing</div>
-  <h1>Conveyor Test Lab</h1>
-  <p class="lede">Test a QNX conveyor controller against a virtual machine before the physical conveyor exists. You operate the machine on this page. On every tick, the controller program running on QNX reads the sensors and decides <b>RUN</b> or <b>STOP</b>.</p>
+  <div class="kicker">QNX 8.0 · Hardware-free controller testing</div>
+  <h1>Sorting Line Test Lab</h1>
+  <p class="lede">Does your QNX controller sort every box into the right lane, and stop safely when something goes wrong? Test it here on a virtual conveyor, before the real one exists.</p>
  </div>
- <div class="target" id="target"><b>Controller runs on</b>Connecting…</div>
+ <span class="pill" id="target"><i></i><span>Connecting…</span></span>
 </header>
 
-<section class="build" aria-label="Controller build">
- <span class="label">Controller build under test</span>
- <div class="seg" role="group" aria-label="Controller build under test">
-  <button data-build="fixed" aria-pressed="false">Fixed build</button>
-  <button data-build="bug" aria-pressed="false">Known-bug build</button>
- </div>
- <button id="restart">Restart bench</button>
- <p id="buildNote"></p>
+<section class="how" aria-label="How it works">
+ <div><b>1</b><span><strong>The virtual conveyor</strong> moves boxes and sends the controller what its sensors see, about twice a second.</span></div>
+ <div><b>2</b><span><strong>The controller on QNX</strong> decides: run or stop the belt, and send the box to lane A or lane B.</span></div>
+ <div><b>3</b><span><strong>The lab checks every move</strong> against safety and sorting rules. A broken rule shows up immediately.</span></div>
 </section>
 
-<div class="layout">
- <div>
-  <div class="stage" id="stage">
-  <svg id="machine" viewBox="0 0 760 300" role="img" aria-label="Conveyor with a box, two photo-eyes, a drive motor and a stack light">
-  <defs><clipPath id="beltClip"><path d="M115 106H615L682 174H182Z"/></clipPath><pattern id="floor" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M28 0H0V28" fill="none" stroke="#3d5259" opacity=".3"/></pattern></defs>
-  <rect width="760" height="300" fill="url(#floor)"/>
-  <path d="M120 239 614 239 699 190 196 190Z" fill="#0f1619" opacity=".8"/>
-  <!-- stack light -->
-  <g><rect x="56" y="118" width="6" height="112" fill="#4b5d63"/><rect x="44" y="228" width="30" height="8" rx="2" fill="#3a4a50"/>
-   <rect x="47" y="50" width="24" height="6" rx="2" fill="#5b6e74"/>
-   <rect id="lampRed" class="lamp" x="48" y="56" width="22" height="20" fill="#ff4a3d"/>
-   <rect id="lampAmber" class="lamp" x="48" y="77" width="22" height="20" fill="#ffb020"/>
-   <rect id="lampGreen" class="lamp" x="48" y="98" width="22" height="20" fill="#3ddc84"/>
-   <rect x="47" y="118" width="24" height="4" fill="#5b6e74"/></g>
-  <!-- frame and belt -->
-  <path d="M182 183v53l16 8v-53m110-8v50l14 8v-53m210-5v50l15 8v-53m111-5v50l15 8v-53M125 128v65l13 8v-63m466-10v57l13 9v-54" fill="#42565e" stroke="#8a9da4" stroke-width="2"/>
-  <path d="M115 106 182 174v20l-67-64z" fill="#435960" stroke="#94a6ad" stroke-width="2"/>
-  <path d="M182 174H682v20H182z" fill="#4c626c" stroke="#94a6ad" stroke-width="2"/>
-  <path d="M115 106H615L682 174H182Z" fill="#26353b" stroke="#94a6ad" stroke-width="3"/>
-  <g clip-path="url(#beltClip)"><path id="rollers" class="rollers" d=""/></g>
-  <path d="M115 106V99H615V106" fill="none" stroke="#7f9399" stroke-width="2"/>
-  <!-- photo-eyes: emitter on the back rail, reflector on the front rail -->
-  <line id="beamIn" class="beam" x1="127" y1="104" x2="194" y2="172"/>
-  <line id="beamOut" class="beam" x1="587" y1="104" x2="654" y2="172"/>
-  <g stroke="#9aadb4" stroke-width="3"><path d="M127 99V86M587 99V86"/></g>
-  <g fill="#34474e" stroke="#9aadb4" stroke-width="2"><rect x="115" y="72" width="24" height="15" rx="2"/><rect x="575" y="72" width="24" height="15" rx="2"/><rect x="189" y="176" width="10" height="9"/><rect x="649" y="176" width="10" height="9"/></g>
-  <circle id="inletLight" class="sensor" cx="127" cy="79.5" r="4"/><circle id="outletLight" class="sensor" cx="587" cy="79.5" r="4"/>
-  <!-- jam obstruction (test fault) -->
-  <g id="stopper" transform="translate(406 109)"><path d="M0 0l55 55v12L0 12z" fill="#ffc16b" stroke="#822f24" stroke-width="2"/><path d="M6 8l6 17m10-2l7 18m9-2l7 18" stroke="#822f24" stroke-width="4"/></g>
-  <!-- box -->
-  <g id="box" transform="translate(152 138)"><path d="M-23-30 19-30 36-16-6-16Z" fill="#f0c393"/><path d="M-23-30-6-16V8L-23-6Z" fill="#ad714a"/><path d="M-6-16H36V8H-6Z" fill="#d99d69"/><path d="M-3-30 14-16V-7H20V-16L3-30" fill="#8c6548" opacity=".6"/><rect x="2" y="-11" width="15" height="11" fill="#f4efe6"/><path d="M4-8h11M4-5h8M4-2h10" stroke="#5c564e" stroke-width="1"/></g>
-  <!-- motor -->
-  <g transform="translate(608 194)"><path d="M0 4H46V31H0Z" fill="#3b535c" stroke="#90a8ae" stroke-width="2"/><path id="drive" d="M4 8H36V27H4Z" fill="#758c92"/><path d="M11 8v19m8-19v19m8-19v19" stroke="#2c4148" stroke-width="2"/><ellipse cx="46" cy="17.5" rx="11" ry="13.5" fill="#415961" stroke="#90a8ae" stroke-width="2"/><g id="shaft"><path d="M46 7v21M37 17.5h18" stroke="#c9d6da" stroke-width="2.5"/></g></g>
-  <!-- labels -->
-  <g fill="#a9bac0" font-family="Consolas,monospace" font-size="12"><text x="92" y="62">PE1 · INLET PHOTO-EYE</text><text x="498" y="62">PE2 · OUTLET PHOTO-EYE</text><text x="574" y="250">M1 · DRIVE MOTOR</text><text x="14" y="254">H1 · STACK LIGHT</text></g>
-  <text id="jamLabel" x="392" y="212" fill="#ffc16b" font-family="Consolas,monospace" font-size="12">TEST FAULT: JAM</text>
-  <g id="alarm"><rect x="232" y="10" width="296" height="32" rx="4" fill="#5c1717" stroke="#ff7a6b" stroke-width="2"/><text x="380" y="31" text-anchor="middle" fill="#ffe0db" font-family="Consolas,monospace" font-size="15" font-weight="700">UNEXPECTED START-UP</text></g>
-  </svg>
-  </div>
-
-  <div class="panel">
-   <fieldset><legend>Operator panel</legend>
-    <button class="push green" data-action="start">START</button>
-    <button class="push latch" data-action="hold" aria-pressed="false" aria-describedby="holdHint">Hold START</button>
-    <button class="push blue" data-action="reset">RESET</button>
-    <span class="small muted" id="holdHint">Hold START keeps the signal on, like a stuck button or a PLC run signal that stays on.</span>
-   </fieldset>
-   <fieldset><legend>Test bench · inject conditions</legend>
-    <button class="fault" data-action="jam">Create jam</button>
-    <button data-action="clear">Clear jam</button>
-    <button data-action="load">Load box</button>
-   </fieldset>
-  </div>
-  <div class="readout">
-   <span><span class="label">Motor</span><output id="motor">—</output></span>
-   <span><span class="label">Controller state</span><output id="state">—</output></span>
-   <span><span class="label">Boxes delivered</span><output id="delivered">—</output></span>
-   <span><span class="label">Tick</span><output id="tick">—</output></span>
-  </div>
-  <p id="notice" role="status"></p>
- </div>
-
- <aside>
-  <section class="card" aria-labelledby="safetyTitle">
-   <h2 id="safetyTitle">Safety check: no unexpected start-up</h2>
-   <p class="rule">After RESET, the belt must stay stopped until the operator presses START again. A START that is already held down must not count.</p>
-   <div class="verdict" id="verdict">Not triggered yet</div>
-   <p class="small muted">The <code>recovery</code> scenario in <code>lab.py</code> checks the same rule automatically, without a browser.</p>
-  </section>
-  <section class="card" aria-labelledby="stepsTitle">
-   <h2 id="stepsTitle">Try it: stuck START after a jam</h2>
-   <ol class="steps" id="steps">
-    <li><b>Create jam.</b> Places an obstruction in the middle of the belt.</li>
-    <li><b>Hold START.</b> START stays on, like a stuck button or a PLC run signal.</li>
-    <li><b>Wait for JAMMED.</b> The box never reaches PE2, so the controller stops the belt after 6 ticks.</li>
-    <li><b>Clear jam.</b> The box is still on the belt.</li>
-    <li><b>Press RESET</b> while START is still held.</li>
-    <li><b>Watch the belt.</b> It must stay stopped.</li>
-   </ol>
-   <p id="outcome" class="muted"></p>
-  </section>
- </aside>
+<div class="step"><span>1</span><h2>Pick the controller to test</h2></div>
+<div class="picker" id="picker">
+ <button data-build="fixed"><b>Correct controller</b><small>The version you would ship.</small></button>
+ <button data-build="sort-bug" class="bug"><b>Bug: sorts by the wrong box</b><small>Off by one: uses the label of the box behind.</small></button>
+ <button data-build="restart-bug" class="bug"><b>Bug: restarts after RESET</b><small>Starts by itself if START is stuck on.</small></button>
 </div>
 
-<section class="loop" aria-labelledby="loopTitle">
- <h2 id="loopTitle">What happens every <span id="period">0.48</span> s: one control cycle</h2>
- <div class="cycle">
-  <div class="node"><b>Virtual conveyor</b><span>Python model on this PC. Simulates the belt, box, photo-eyes and motor, and turns RUN/STOP into motion.</span></div>
-  <div>
-   <div class="wire"><span class="label">sensor frame →</span><div class="frame" id="inFrame"></div></div>
-   <div class="wire"><span class="label">← decision</span><div class="frame" id="outFrame"></div></div>
-  </div>
-  <div class="node qnx"><b>Controller on QNX 8.0</b><span id="nodeTarget">Native C program in the QNX guest, reached over SSH.</span></div>
+<div class="step"><span>2</span><h2>Watch it work</h2></div>
+<section class="card machine">
+ <div class="status" id="status" role="status"><span class="dot"></span><div><div id="statusText">Connecting…</div><div class="sub" id="statusSub"></div></div></div>
+ <div id="view"></div>
+ <div class="score">
+  <div class="ok"><b id="correct">0</b><span>sorted into the right lane</span></div>
+  <div class="no"><b id="wrong">0</b><span>sent to the wrong lane</span></div>
+  <div class="no"><b id="breaks">0</b><span>safety or sorting rules broken</span></div>
+  <div><b id="stateBig">—</b><span>controller state</span></div>
  </div>
- <p class="note">The browser only sends your button presses and draws the result. Every RUN/STOP decision comes from the controller binary on QNX. That decision moves the box, which changes the next sensor frame. These are the exact lines exchanged with the controller, so you can test real control logic without a physical conveyor.</p>
 </section>
 
-<section class="card log" aria-labelledby="logTitle">
- <h2 id="logTitle">Event log</h2>
+<div class="two" style="margin-top:14px">
+ <section class="card" aria-labelledby="testsTitle">
+  <h2 id="testsTitle">Run an automatic test</h2>
+  <p class="small muted" style="margin:4px 0 0">Each test plays a scripted situation on the machine above and checks every rule. The same tests run without a browser in <code>lab.py</code>.</p>
+  <ul class="tests" id="tests"></ul>
+  <button id="runAll" class="g" style="margin-top:8px">Run all 5 tests</button>
+  <div class="why" id="why"></div>
+ </section>
+ <section class="card" aria-labelledby="driveTitle">
+  <h2 id="driveTitle">Or drive it yourself</h2>
+  <div class="groups">
+   <div class="group"><h3>Operator buttons</h3><div>
+    <button class="g" data-action="start">START</button><button class="r" data-action="stop">STOP</button>
+    <button class="bl" data-action="reset">RESET</button><button data-action="hold" aria-pressed="false">START stuck on</button></div></div>
+   <div class="group"><h3>Boxes</h3><div>
+    <button class="boxA" data-action="feedA">+ Box A</button><button class="boxB" data-action="feedB">+ Box B</button>
+    <button data-action="auto" aria-pressed="false">Auto feed</button></div></div>
+   <div class="group"><h3>Make trouble</h3><div>
+    <button class="f" data-action="jam">Create jam</button><button data-action="clear">Clear jam</button>
+    <button data-action="unloadA">Empty lane A</button><button data-action="unloadB">Empty lane B</button></div></div>
+  </div>
+  <p id="notice"></p>
+ </section>
+</div>
+
+<div class="step"><span>3</span><h2>Test report</h2></div>
+<section class="card">
+ <table id="report"><thead><tr><th>Test</th><th>Correct controller</th><th>Bug: sorts by the wrong box</th><th>Bug: restarts after RESET</th></tr></thead><tbody></tbody></table>
+ <p class="small muted" style="margin:10px 0 0">A good test suite passes the correct controller and catches each bug. Run all tests once per controller to fill the table.</p>
+</section>
+
+<details class="card" id="engineer">
+ <summary>Engineer view: the exact messages exchanged with QNX</summary>
+ <p class="small muted">Every tick the lab sends one line of sensor values to the controller binary on QNX and reads one line back. Protocol <code>CONVEYOR/2</code>.</p>
+ <div class="frames">
+  <div class="frow" id="inRow"><span>sent to QNX →</span></div>
+  <div class="frow" id="outRow"><span>← QNX decided</span></div>
+ </div>
+ <h3 style="margin:14px 0 6px">Rules checked every tick</h3>
+ <ul id="rules" class="small"></ul>
+ <h3 style="margin:14px 0 6px">Event log</h3>
  <ol id="events"></ol>
-</section>
+</details>
 
-<footer>Scope: a logic-level simulation for testing controller behaviour. It does not measure physical timing, validate hard real-time deadlines, or certify machine safety. The known-bug build exists only to show what the test catches. Do not deploy it on a machine.</footer>
+<footer>Scope: a logic-level simulation for testing controller behaviour. It does not measure physical timing, validate hard real-time deadlines, or certify machine safety. The two bug builds exist only to show what the tests catch; do not deploy them.</footer>
 </main>
+<script src="/sorter_view.js"></script>
 <script>
 'use strict';
-const el = id => document.getElementById(id);
-const actions = [...document.querySelectorAll('[data-action]')];
-const builds = [...document.querySelectorAll('[data-build]')];
-const machine = el('machine'), stage = el('stage');
-const KIND = {operator:'Operator', controller:'QNX controller', fault:'Test fault', plant:'Conveyor', violation:'Safety', info:'Bench'};
-const IN_LABELS = ['tick','PE1 inlet','PE2 outlet','START','RESET'], OUT_LABELS = ['tick','motor','state'];
-let busy = false, state = null, controlError = '', pendingNote = '';
-el('rollers').setAttribute('d', Array.from({length:26},(_,i)=>`M${i*22+87} 106l67 68`).join(' '));
+const $ = id => document.getElementById(id);
+const VARIANTS = ['fixed', 'sort-bug', 'restart-bug'];
+const IN = ['tick', 'box at scanner', 'label 0=A 1=B', 'box at diverter', 'lane A full', 'lane B full', 'START', 'STOP', 'RESET'];
+const OUT = ['tick', 'motor', 'diverter → lane', 'state', 'memory (cells 2–6)'];
+const KIND = {operator: 'You', controller: 'QNX', fault: 'Trouble', plant: 'Conveyor', violation: 'Rule', info: 'Lab'};
+let meta = null, view = null, state = null, busy = false, error = '';
 
-function frame(target, text, labels, kind){
- target.replaceChildren();
- const parts = text ? text.split(' ') : labels.map(()=> '—');
- parts.forEach((v,i)=>{
-  const f=document.createElement('div'); f.className='f';
-  if(kind==='in' && i>0 && v==='1') f.classList.add('hi');
-  if(kind==='out' && i===1) f.classList.add(v==='RUN'?'run':'stop');
-  if(kind==='out' && state && state.violation && state.violation.output===text) f.classList.add('bad');
-  const c=document.createElement('code'); c.textContent=v; const s=document.createElement('small'); s.textContent=labels[i]||'';
-  f.append(c,s); target.append(f);
- });
+function frameRow(row, text, labels) {
+  row.querySelectorAll('.fv').forEach(n => n.remove());
+  (text ? text.split(' ') : labels.map(() => '—')).forEach((v, i) => {
+    const d = document.createElement('div'); d.className = 'fv' + (i > 0 && v === '1' ? ' on' : '');
+    const b = document.createElement('b'); b.textContent = v; const s = document.createElement('small'); s.textContent = labels[i] || '';
+    d.append(b, s); row.append(d);
+  });
 }
 
-function renderSteps(s){
- const p=s.progress||{}; const seen={reset:p.reset, resetHeld:p.reset_held};
- const done=[p.jam, p.hold, p.jammed, p.cleared, p.reset, p.reset].map(Boolean);
- const now=done.indexOf(false);
- [...el('steps').children].forEach((li,i)=>{
-  li.className=done[i]?'done':(i===now?'now':'');
-  if(i===5&&s.violation) li.className='fail';
- });
- let text='';
- if(s.violation) text=`Caught: the ${s.variant} build restarted the belt at tick ${s.violation.tick} with no new START. A real conveyor would have started moving while someone may still be reaching in. Switch to the fixed build and repeat.`;
- else if(seen.reset && !seen.resetHeld) text='START was not held during RESET, so this run did not exercise the stuck-START case. Press Restart bench and try again with Hold START on.';
- else if(seen.reset) text=`The ${s.variant} build kept the belt stopped after RESET. To restart, release Hold START and press START. Try the known-bug build to see the failure.`;
- el('outcome').textContent=text;
+function statusFor(s) {
+  if (s.error) return ['bad', 'Controller disconnected', s.error];
+  const last = (s.failures || [])[s.failures.length - 1];
+  const t = s.test;
+  const prefix = t && t.status === 'running' ? `Test running: ${t.title} (tick ${t.tick} of ${t.ticks}). ` : '';
+  if (last && s.tick - last.tick < 6) return ['bad', 'Rule broken: ' + last.message, `${prefix}Tick ${last.tick}: expected ${last.expected}, got ${last.actual}.`];
+  const full = s.belt && s.belt[meta.diverter] ? s.belt[meta.diverter][1] : '';
+  const map = {
+    RUNNING: ['run', 'Running: sorting boxes', 'Boxes move right. The scanner reads each label and the diverter picks the lane.'],
+    STOPPED: ['', 'Stopped', 'Press START to run the belt.'],
+    HOLDING: ['wait', `Waiting: lane ${full || '?'} is full`, `The box at the diverter waits. Empty lane ${full || '?'} and the belt continues by itself.`],
+    JAMMED: ['bad', 'Jam! The belt is stopped', 'A box never reached the diverter. Clear the jam, then press RESET.'],
+    READY: ['wait', 'Ready after reset', s.hold_start ? 'START is stuck on. Release it, then press START.' : 'Press START to continue.'],
+  };
+  const [cls, a, b] = map[s.state] || ['', s.state || '—', ''];
+  return [cls, a, prefix + b];
 }
 
-function render(){
- const s=state; if(!s) return;
- const t=el('target');
- t.className='target '+(s.error?'down':s.platform==='qnx'?'qnx':'host');
- t.innerHTML='<b>Controller runs on</b>';
- const span=document.createElement('span'); span.innerHTML='<span class="dot"></span>'; span.append(s.error?'Controller disconnected':s.version); t.append(span);
- el('nodeTarget').textContent=s.platform==='qnx'?`${s.variant==='bug'?'Known-bug':'Fixed'} build, native C program on ${s.version.split(' ').slice(0,3).join(' ')}, reached over SSH.`:'Host build, NOT QNX (development mode).';
- el('period').textContent=s.tick_seconds;
- for(const b of builds) b.setAttribute('aria-pressed', String(b.dataset.build===s.variant));
- el('buildNote').textContent= s.variant==='bug'
-  ? 'Known-bug build: the same C source compiled with DEMO_HELD_START_BUG. If START is held during RESET, it restarts the belt immediately.'
-  : 'Fixed build: RESET only returns the controller to READY. The belt runs again only after START is released and pressed again.';
- for(const id of ['state','delivered','tick']) el(id).textContent=s[id]??'—';
- el('motor').textContent=s.error?'—':s.motor;
- const running=s.motor==='RUN'&&!s.error;
- machine.classList.toggle('running',running);
- machine.classList.toggle('jam',Boolean(s.blocked));
- stage.classList.toggle('alarm',Boolean(s.violation));
- machine.classList.toggle('alarm',Boolean(s.violation));
- el('lampGreen').classList.toggle('on',running);
- el('lampAmber').classList.toggle('on',s.state==='READY');
- el('lampRed').classList.toggle('on',s.state==='JAMMED'||Boolean(s.violation));
- for(const [side,beam] of [['inlet','beamIn'],['outlet','beamOut']]){el(side+'Light').classList.toggle('on',Boolean(s[side])); el(beam).classList.toggle('cut',Boolean(s[side]));}
- const box=el('box');
- box.style.visibility=s.position==null?'hidden':'visible';
- if(s.position!=null) box.style.transform=`translate(${152+s.position*115}px, 138px)`;
- frame(el('inFrame'), s.input, IN_LABELS, 'in'); frame(el('outFrame'), s.output, OUT_LABELS, 'out');
- const hold=document.querySelector('[data-action=hold]'); hold.setAttribute('aria-pressed',String(Boolean(s.hold_start)));
- hold.textContent=s.hold_start?'START held: release':'Hold START';
- const v=el('verdict');
- if(s.violation){v.className='verdict fail'; v.textContent=`FAIL at tick ${s.violation.tick}: belt started after RESET without a new START`; const c=document.createElement('code'); c.textContent=`sent  ${s.violation.input}   (tick PE1 PE2 START RESET)\ngot   ${s.violation.output}`; c.style.whiteSpace='pre'; v.append(c);}
- else if(s.awaiting_start){v.className='verdict ok'; v.textContent='Holding: belt stopped since RESET. Rule satisfied so far.';}
- else {v.className='verdict'; v.textContent=s.resets?'Rule satisfied: belt restarted only after a new START.':'Not triggered yet. Follow the steps below.';}
- renderSteps(s);
- const ev=el('events'); ev.replaceChildren();
- for(const e of s.events||[]){const li=document.createElement('li'); const t1=document.createElement('span'); t1.className='t'; t1.textContent='t'+e.tick; const k=document.createElement('span'); k.className='k '+e.kind; k.textContent=KIND[e.kind]||e.kind; const x=document.createElement('span'); x.textContent=e.text; li.append(t1,k,x); ev.append(li);}
- let note='';
- if(s.state==='JAMMED') note=s.blocked?'Jam detected. Clear the obstruction, then press RESET.':'Obstruction cleared. Press RESET.';
- else if(s.state==='READY' && s.hold_start) note='Reset accepted. START is still held: release it and press START to run again.';
- else if(s.state==='READY') note='Reset complete. Press START to move the box.';
- else if(s.state==='STOPPED') note='Press START to run the belt.';
- el('notice').textContent=s.error||controlError||pendingNote||note;
- const off=busy||Boolean(s.error);
- for(const b of actions){const a=b.dataset.action; b.disabled=off||(a==='jam'&&(s.blocked||s.position==null||s.position>2))||(a==='clear'&&!s.blocked)||(a==='reset'&&(s.blocked||s.state!=='JAMMED'))||(a==='load'&&s.position!=null)||(a==='start'&&(s.state==='RUNNING'||s.hold_start));}
- for(const b of [...builds, el('restart')]) b.disabled=busy;
+function render() {
+  const s = state; if (!s || !meta) return;
+  const pill = $('target');
+  pill.className = 'pill ' + (s.error ? 'down' : s.platform === 'qnx' ? '' : 'host');
+  pill.lastElementChild.textContent = s.error ? 'Controller disconnected' : (s.platform === 'qnx' ? 'Controller runs on ' : '') + s.version;
+  if (!s.belt) return;
+  const testing = s.test && s.test.status === 'running';
+  view.render(s, {tick: testing ? meta.test_tick : meta.manual_tick, alarm: (s.failures || []).length > 0});
+  const [cls, a, b] = statusFor(s);
+  $('status').className = 'status ' + cls; $('statusText').textContent = a; $('statusSub').textContent = b;
+  $('correct').textContent = s.correct; $('wrong').textContent = s.wrong; $('breaks').textContent = (s.failures || []).length;
+  $('stateBig').textContent = s.state;
+  for (const b of document.querySelectorAll('[data-build]')) { b.setAttribute('aria-pressed', String(b.dataset.build === s.variant)); b.disabled = busy; }
+  // tests
+  const results = (s.report || {})[s.variant] || {};
+  for (const li of $('tests').children) {
+    const name = li.dataset.name, chip = li.querySelector('.chip'), btn = li.querySelector('button');
+    const running = testing && s.test.name === name, queued = (s.queued || []).includes(name);
+    const r = results[name];
+    chip.className = 'chip ' + (running ? 'running' : r ? r.verdict : '');
+    chip.textContent = running ? 'running…' : queued ? 'queued' : r ? r.verdict : 'not run';
+    btn.disabled = busy || testing;
+  }
+  $('runAll').disabled = busy || testing;
+  const why = $('why'); const done = Object.entries(results);
+  if (done.length && !testing && !(s.queued || []).length) {
+    const failed = done.filter(([, r]) => r.verdict === 'FAIL');
+    const title = n => meta.scenarios.find(x => x.name === n).title;
+    why.className = 'why' + (failed.length ? '' : ' okay');
+    why.replaceChildren(document.createTextNode(failed.length
+      ? `✗ ${failed.length} of ${done.length} tests failed for this controller:`
+      : `✓ ${done.length} of ${done.length} tests passed for this controller. Every rule held on every tick.`));
+    for (const [n, r] of failed) {
+      const f = r.first_failure, d = document.createElement('div'); d.style.marginTop = '6px';
+      d.textContent = `• ${title(n)}: at tick ${f.tick}, ${f.message} Expected ${f.expected}, got ${f.actual}.`;
+      why.append(d);
+    }
+  } else why.textContent = '';
+  // report
+  const body = $('report').tBodies[0]; body.replaceChildren();
+  for (const sc of meta.scenarios) {
+    const tr = document.createElement('tr'); const th = document.createElement('td'); th.textContent = sc.title; tr.append(th);
+    for (const v of VARIANTS) {
+      const td = document.createElement('td'); td.className = 'cell'; const r = ((s.report || {})[v] || {})[sc.name];
+      const c = document.createElement('span'); c.className = 'chip ' + (r ? r.verdict : ''); c.textContent = r ? r.verdict : '—';
+      td.append(c);
+      if (r && r.first_failure) { const d = document.createElement('div'); d.className = 'small muted'; d.textContent = `tick ${r.first_failure.tick}: ${r.first_failure.rule}`; td.append(d); }
+      tr.append(td);
+    }
+    body.append(tr);
+  }
+  // drive controls
+  const off = busy || Boolean(s.error) || testing;
+  for (const b of document.querySelectorAll('[data-action]')) {
+    const a = b.dataset.action; const occupied = Boolean(s.belt[0]);
+    b.disabled = off || (a === 'start' && (s.state === 'RUNNING' || s.hold_start)) || (a === 'clear' && !s.blocked) ||
+      (a === 'jam' && s.blocked) || (a === 'reset' && s.state !== 'JAMMED') || ((a === 'feedA' || a === 'feedB') && occupied) ||
+      (a === 'unloadA' && !s.lanes.A.length) || (a === 'unloadB' && !s.lanes.B.length);
+  }
+  const hold = document.querySelector('[data-action=hold]'); hold.setAttribute('aria-pressed', String(Boolean(s.hold_start)));
+  hold.textContent = s.hold_start ? 'START stuck on: release' : 'START stuck on';
+  document.querySelector('[data-action=auto]').setAttribute('aria-pressed', String(Boolean(s.auto_feed)));
+  $('notice').textContent = error || (testing ? 'A test is driving the machine. Your buttons are back when it finishes.' : '');
+  // engineer view
+  frameRow($('inRow'), s.frame, IN); frameRow($('outRow'), s.output, OUT);
+  const ev = $('events'); ev.replaceChildren();
+  for (const e of s.events || []) {
+    const li = document.createElement('li'); const a = document.createElement('span'); a.className = 'mono muted'; a.textContent = 't' + e.tick;
+    const k = document.createElement('span'); k.className = 'k ' + e.kind; k.textContent = KIND[e.kind] || e.kind;
+    const x = document.createElement('span'); x.textContent = e.text; li.append(a, k, x); ev.append(li);
+  }
 }
 
-async function post(path, note){
- busy=true; controlError=''; pendingNote=note||''; render();
- try{const r=await fetch(path,{method:'POST'}); const data=await r.json(); if(!r.ok) controlError=data.error;}
- catch(e){controlError='Could not deliver command.';}
- finally{busy=false; pendingNote=''; render();}
+async function post(path) {
+  busy = true; error = ''; render();
+  try { const r = await fetch(path, {method: 'POST'}); const d = await r.json(); if (!r.ok) error = d.error; }
+  catch (e) { error = 'Could not reach the local console.'; }
+  finally { busy = false; render(); }
 }
-for(const b of actions) b.onclick=()=>post('/control/'+b.dataset.action);
-for(const b of builds) b.onclick=()=>post('/control/build/'+b.dataset.build, `Starting the ${b.dataset.build} build on the controller target…`);
-el('restart').onclick=()=>post('/control/build/'+(state&&state.variant||'fixed'), 'Restarting the bench…');
-for(const b of [...actions,...builds]) b.disabled=true;
 
-async function refresh(){
- try{const r=await fetch('/state',{signal:AbortSignal.timeout(4500)}); if(!r.ok) throw Error(); state=await r.json(); render();}
- catch(e){ if(state){state.error='Local console is unreachable.'; render();} else el('target').textContent='Local console is unreachable'; }
- finally{setTimeout(refresh,160);}
+async function init() {
+  meta = await fetch('/meta').then(r => r.json());
+  view = createSorterView($('view'), meta);
+  for (const sc of meta.scenarios) {
+    const li = document.createElement('li'); li.dataset.name = sc.name;
+    const d = document.createElement('div'); const h = document.createElement('h3'); h.textContent = sc.title;
+    const p = document.createElement('p'); p.textContent = sc.story; d.append(h, p);
+    const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = 'not run';
+    const b = document.createElement('button'); b.textContent = 'Run test'; b.onclick = () => post('/control/test/' + sc.name);
+    li.append(d, chip, b); $('tests').append(li);
+  }
+  const rules = $('rules'); for (const [k, v] of Object.entries(meta.rules)) { const li = document.createElement('li'); li.innerHTML = '<code></code> '; li.firstChild.textContent = k; li.append(v); rules.append(li); }
+  for (const b of document.querySelectorAll('[data-build]')) b.onclick = () => post('/control/build/' + b.dataset.build);
+  for (const b of document.querySelectorAll('[data-action]')) b.onclick = () => post('/control/' + b.dataset.action);
+  $('runAll').onclick = () => post('/control/test/all');
+  refresh();
 }
-refresh();
+
+async function refresh() {
+  try { const r = await fetch('/state', {signal: AbortSignal.timeout(4500)}); if (!r.ok) throw Error(); state = await r.json(); render(); }
+  catch (e) { if (state) { state.error = 'Local console is unreachable.'; render(); } }
+  finally { setTimeout(refresh, 150); }
+}
+init();
 </script>
 </html>

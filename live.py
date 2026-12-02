@@ -1,133 +1,148 @@
-"""Local interactive conveyor driven by the native lab controller."""
+"""Live A/B sorter console: operate the virtual conveyor while a native controller decides."""
 import argparse
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import random
 import subprocess
 import threading
 
-from lab import Controller, InvalidRun, ROOT, host_command
+from lab import VARIANTS, InvalidRun, ROOT, host_command, start_controller
+from plant import CELLS, DIVERTER, JAM_CELL, LANE_CAPACITY, RULES, SCANNER, SCENARIOS, Bench
 
-TICK_SECONDS = 0.48
-TRANSITIONS = {
-    'RUNNING': 'Controller started the belt.',
-    'JAMMED': 'Box did not reach the outlet photo-eye within 6 ticks: controller stopped the belt.',
-    'READY': 'Reset accepted: controller must now wait for a new START.',
-    'STOPPED': 'Controller stopped the belt.',
+MANUAL_TICK = 0.5   # seconds per tick when you operate the machine
+TEST_TICK = 0.3     # seconds per tick while a scripted test runs
+STATE_TEXT = {
+    'STOPPED': 'Belt stopped.',
+    'RUNNING': 'Belt running.',
+    'HOLDING': 'Holding: the box at the diverter waits because its lane is full.',
+    'JAMMED': 'Jam detected: a tracked box never reached the diverter. Belt stopped.',
+    'READY': 'Reset accepted. Waiting for a new START.',
+}
+VARIANT_TEXT = {
+    'fixed': 'Correct controller',
+    'restart-bug': 'Bug: restarts by itself after RESET',
+    'sort-bug': 'Bug: sorts each box by the label of the box behind it',
 }
 
 
+
+def page_meta():
+    """What the live page and the offline replay need to draw and explain the machine."""
+    return dict(cells=CELLS, scanner=SCANNER, diverter=DIVERTER, jam_cell=JAM_CELL, capacity=LANE_CAPACITY,
+                rules=RULES, variants=VARIANT_TEXT, manual_tick=MANUAL_TICK, test_tick=TEST_TICK,
+                scenarios=[dict(name=n, title=s['title'], story=s['story']) for n, s in SCENARIOS.items()])
+
+
 class Machine:
-    """Plant model: one belt, one box, two photo-eyes, one drive motor.
+    """One controller session driving one bench, plus what the page needs to tell the story."""
 
-    The controller only sees the sensor frame and answers RUN or STOP; this model turns that
-    answer into box motion and the next sensor readings. It also watches one safety rule:
-    after RESET, the motor must not run until START goes from released to pressed again.
-    """
-
-    def __init__(self, controller, variant='fixed'):
+    def __init__(self, controller, variant, prefill=None, seed=1):
         self.controller = controller
         self.variant = variant
-        self.tick = 0
-        self.position = 0
-        self.delivered = 0
-        self.blocked = False
-        self.start = self.reset = False
-        self.last_start = False
-        self.hold_start = False
-        self.motor, self.state = 'STOP', 'STOPPED'
-        self.input = self.output = ''
-        self.inlet = self.outlet = 0
-        self.awaiting_start = False
-        self.resets = 0
-        self.violation = None
-        self.events = deque(maxlen=14)
-        # Guided-scenario milestones, kept here so a page reload shows the same progress.
-        self.progress = dict(jam=False, hold=False, jammed=False, cleared=False, reset=False, reset_held=False)
+        self.bench = Bench(controller.exchange, prefill)
+        self.events = deque(maxlen=40)
+        self.auto_feed = False
+        self.rng = random.Random(seed)
+        self.test = None         # running or finished scripted test
+        self.last_row = None
 
-    def log(self, kind, text):
-        self.events.appendleft(dict(tick=self.tick, kind=kind, text=text))
+    def log(self, kind, text, tick=None):
+        self.events.appendleft(dict(tick=self.bench.tick if tick is None else tick, kind=kind, text=text))
 
     def act(self, action):
-        if action == 'start':
-            self.start = True
-            self.log('operator', 'START pressed.')
-        elif action == 'hold':
-            self.hold_start = not self.hold_start
-            self.log('operator', 'START held down (stuck button / maintained run signal).' if self.hold_start
-                     else 'START released.')
-        elif action == 'jam':
-            if self.position is None or self.position > 2:
-                raise ValueError('Load a box before the jam point first.')
-            self.blocked = True
-            self.log('fault', 'Test fault: obstruction placed on the belt.')
-        elif action == 'clear':
-            self.blocked = False
-            self.log('fault', 'Obstruction removed.')
+        if self.test and self.test['status'] == 'running':
+            raise ValueError('A test is running. Wait for it to finish.')
+        b = self.bench
+        if action == 'hold':
+            action = 'release' if b.hold_start else 'hold'
+        if action == 'auto':
+            self.auto_feed = not self.auto_feed
+            self.log('operator', 'Auto feed on: random A/B boxes arrive at the infeed.' if self.auto_feed
+                     else 'Auto feed off.')
+            return
+        result = b.act(action)
+        if action == 'clear':
+            text = f'Jam cleared by hand: removed {len(result)} box(es) between scanner and diverter.'
+        elif action.startswith('feed'):
+            text = f'Box #{result["id"]} ({result["label"]}) placed on the infeed.'
+        elif action.startswith('unload'):
+            text = f'Lane {action[-1]} emptied ({result} boxes taken away).'
         elif action == 'reset':
-            if self.blocked:
-                raise ValueError('Clear the obstruction first.')
-            self.reset = True
-            self.log('operator', 'RESET pressed' + (' while START is still held.' if self.hold_start else '.'))
-        elif action == 'load':
-            if self.position is not None:
-                raise ValueError('Only one box fits on this test bench.')
-            self.position = 0
-            self.log('operator', 'New box placed at the inlet.')
+            text = 'RESET pressed' + (' while START is still held.' if b.hold_start else '.')
         else:
-            raise ValueError('Unknown control.')
+            text = {'start': 'START pressed.', 'stop': 'STOP pressed.', 'hold': 'START stuck on (held down).',
+                    'release': 'START released.',
+                    'jam': 'Test fault: a box will get stuck in the middle of the belt.'}[action]
+        self.log('fault' if action in ('jam', 'clear') else 'operator', text)
 
     def advance(self):
-        tick = self.tick + 1
-        inlet, outlet = int(self.position == 0), int(self.position == 4)
-        if self.hold_start:
-            start = 1
+        b = self.bench
+        if self.test and self.test['status'] == 'running':
+            scenario = SCENARIOS[self.test['name']]
+            for action in scenario['actions'].get(b.tick + 1, []):
+                try:
+                    self.act_scripted(action)
+                except ValueError:
+                    pass
+        elif self.auto_feed and b.plant.belt[0] is None and self.rng.random() < 0.75:
+            box = b.plant.feed(self.rng.choice('AB'))
+            b.fed += 1
+            self.log('plant', f'Box #{box["id"]} ({box["label"]}) arrives at the infeed.', b.tick + 1)
+        previous = b.state
+        row = b.step()
+        self.last_row = row
+        if row['state'] != previous:
+            self.log('controller', f'{previous} → {row["state"]}. {STATE_TEXT[row["state"]]}')
+        if row['exited']:
+            e = row['exited']
+            ok = e['label'] == e['lane']
+            self.log('plant' if ok else 'violation',
+                     f'Box #{e["id"]} ({e["label"]}) went to lane {e["lane"]} ' + ('✓' if ok else '✗ WRONG LANE'))
+        for f in row['failures']:
+            if f['rule'] != 'wrong-lane':
+                self.log('violation', f'RULE BROKEN: {f["message"]}')
+        if self.test and self.test['status'] == 'running' and b.tick >= SCENARIOS[self.test['name']]['ticks']:
+            self.finish_test()
+
+    def act_scripted(self, action):
+        label = {'start': 'START pressed.', 'stop': 'STOP pressed.', 'reset': 'RESET pressed.',
+                 'hold': 'START stuck on (held down).', 'release': 'START released.',
+                 'jam': 'Test fault: a box will get stuck mid-belt.', 'clear': 'Jam cleared by hand.',
+                 'unloadA': 'Lane A emptied.', 'unloadB': 'Lane B emptied.'}
+        result = self.bench.act(action)
+        if action.startswith('feed'):
+            self.log('plant', f'Box #{result["id"]} ({result["label"]}) placed on the infeed.', self.bench.tick + 1)
         else:
-            start = int(self.start and not self.last_start and not self.reset)
-        reset = int(self.reset)
-        motor, state = self.controller.exchange(tick, inlet, outlet, start, reset)
-        new_start = bool(start) and not self.last_start
-        self.tick, self.inlet, self.outlet = tick, inlet, outlet
-        if start:
-            self.start = False
-        self.reset = False
-        self.last_start = bool(start)
-        self.input = f'{tick} {inlet} {outlet} {start} {reset}'
-        self.output = f'{tick} {motor} {state}'
-        if state != self.state:
-            self.log('controller', f'{self.state} → {state}, motor {motor}. {TRANSITIONS[state]}')
-        self.motor, self.state = motor, state
+            self.log('fault' if action in ('jam', 'clear') else 'operator', label[action], self.bench.tick + 1)
 
-        p = self.progress
-        p['jam'] |= self.blocked
-        p['hold'] |= self.hold_start
-        p['jammed'] |= state == 'JAMMED'
-        p['cleared'] |= p['jammed'] and not self.blocked
-        if reset and not p['reset']:
-            p['reset'], p['reset_held'] = True, bool(start)
+    def start_test(self, name):
+        self.test = dict(name=name, status='running', first_failure=None)
+        self.auto_feed = False
+        self.log('info', f'Test started: {SCENARIOS[name]["title"]}. {SCENARIOS[name]["story"]}')
 
-        if reset:
-            self.resets += 1
-            self.awaiting_start = True
-        elif new_start:
-            self.awaiting_start = False
-        if motor == 'RUN' and self.awaiting_start and self.violation is None:
-            self.violation = dict(tick=tick, input=self.input, output=self.output)
-            self.log('violation', 'UNEXPECTED START-UP: motor RUN after RESET without a new START press.')
-
-        if motor == 'RUN' and self.position is not None and not (self.blocked and self.position == 2):
-            self.position += 1
-            if self.position == 5:
-                self.position = None
-                self.delivered += 1
-                self.log('plant', 'Box passed the outlet photo-eye: delivered.')
+    def finish_test(self):
+        scenario = SCENARIOS[self.test['name']]
+        b = self.bench
+        first = b.failures[0] if b.failures else scenario['goal'](b)
+        self.test.update(status='FAIL' if first else 'PASS', first_failure=first)
+        self.log('violation' if first else 'info',
+                 f'Test {"FAILED" if first else "PASSED"}: {scenario["title"]}.' +
+                 (f' {first["message"]}' if first else ''))
 
     def snapshot(self):
-        names = ('tick', 'position', 'delivered', 'blocked', 'motor', 'state', 'input', 'output', 'inlet',
-                 'outlet', 'variant', 'hold_start', 'awaiting_start', 'resets', 'violation', 'progress')
-        return {name: getattr(self, name) for name in names} | {'events': list(self.events)}
+        b = self.bench
+        test = None
+        if self.test:
+            s = SCENARIOS[self.test['name']]
+            test = self.test | dict(title=s['title'], story=s['story'], ticks=s['ticks'], tick=b.tick)
+        return dict(tick=b.tick, motor=b.motor, divert=b.divert, state=b.state, track=b.track, frame=b.frame,
+                    output=b.output, hold_start=b.hold_start, auto_feed=self.auto_feed, variant=self.variant,
+                    correct=b.monitor.correct, wrong=b.monitor.wrong, failures=b.failures[-6:],
+                    awaiting_start=b.monitor.awaiting_start, test=test, events=list(self.events),
+                    **b.plant.snapshot())
 
 
 # Named QNX guests. Each needs <ssh_dir>/lab_identity and a known_hosts file holding the
@@ -163,68 +178,93 @@ def ssh_commands(guest, port, ssh_dir, tools=('ssh', 'scp')):
     return ssh, scp
 
 
+def remote_binary(variant):
+    return f'{REMOTE_DIR}/controller' + ('' if variant == 'fixed' else f'-{variant}')
+
+
 def guest_launcher(guest, port, ssh_dir):
-    """Check the guest is QNX 8.0.0, upload both builds, and return (launch, version)."""
+    """Check the guest is QNX 8.0.0, upload every build, and return (launch, version)."""
     ssh, scp = ssh_commands(guest, port, ssh_dir, openssh_tools())
-    version = subprocess.check_output([*ssh, 'uname -a'], text=True, timeout=10).strip()
+    try:
+        version = subprocess.check_output([*ssh, 'uname -a'], text=True, timeout=10).strip()
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+        raise InvalidRun(f'Cannot reach the QNX guest at {guest} port {port} over SSH. Is the guest running? '
+                         'For QEMU: QNX_QEMU_HEADLESS=1 qemu/run-qnx-qemu.sh (see README).') from exc
     if not version.startswith('QNX ') or ' 8.0.0 ' not in version:
         raise InvalidRun(f'Expected a QNX 8.0.0 guest, got {version!r}')
+    binaries = [ROOT / 'build/qnx' / Path(remote_binary(v)).name for v in VARIANTS]
     subprocess.run([*ssh, f'mkdir -p {REMOTE_DIR}'], check=True, timeout=10)
-    subprocess.run([*scp, str(ROOT / 'build/qnx/controller'), str(ROOT / 'build/qnx/controller-bug'),
-                    f'{guest}:{REMOTE_DIR}/'], check=True, timeout=20)
-    subprocess.run([*ssh, f'chmod 700 {REMOTE_DIR}/controller {REMOTE_DIR}/controller-bug'], check=True, timeout=10)
-
-    def launch(variant):
-        return [*ssh, f'exec {REMOTE_DIR}/controller' + ('-bug' if variant == 'bug' else '')]
-    return launch, version
+    subprocess.run([*scp, *map(str, binaries), f'{guest}:{REMOTE_DIR}/'], check=True, timeout=30)
+    subprocess.run([*ssh, 'chmod 700 ' + ' '.join(remote_binary(v) for v in VARIANTS)], check=True, timeout=10)
+    return (lambda variant: [*ssh, f'exec {remote_binary(variant)}']), version
 
 
-class Bench:
-    """One controller process plus the machine it drives; restartable with either build."""
+class Console:
+    """The controller process and machine the page talks to; restartable with any build."""
 
     def __init__(self, launch, platform):
         self.launch, self.platform = launch, platform
         self.process = self.machine = None
         self.session = 0
+        self.report = {v: {} for v in VARIANTS}   # variant -> scenario -> verdict summary
+        self.queue = []                            # scenarios still to run for "Run all tests"
 
-    def start(self, variant):
+    def start(self, variant, prefill=None):
         self.stop()
-        process = subprocess.Popen(self.launch(variant), stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-        try:
-            controller = Controller(process)
-            hello = controller.receive()
-            if hello != f'CONVEYOR/1 {self.platform} {variant}':
-                raise InvalidRun(f'Expected {self.platform}/{variant} controller, got {hello!r}')
-        except BaseException:
-            process.kill()
-            process.wait()
-            raise
-        self.process, self.machine = process, Machine(controller, variant)
+        process, controller = start_controller(self.launch(variant), self.platform, variant)
+        self.process = process
         self.session += 1
-        self.machine.log('info', f'Session started with the {variant} build.')
+        self.machine = Machine(controller, variant, prefill, seed=self.session)
+        self.machine.log('info', f'Controller session started: {VARIANT_TEXT[variant]}.')
+
+    def run_test(self, name):
+        self.start(self.machine.variant if self.machine else 'fixed', SCENARIOS[name]['prefill'])
+        self.machine.start_test(name)
+
+    def tick(self):
+        m = self.machine
+        m.advance()
+        if m.test and m.test['status'] in ('PASS', 'FAIL') and not m.test.get('recorded'):
+            m.test['recorded'] = True
+            self.report[m.variant][m.test['name']] = dict(verdict=m.test['status'], first_failure=m.test['first_failure'])
+            if self.queue:
+                self.run_test(self.queue.pop(0))
 
     def stop(self):
-        if self.process is not None and self.process.poll() is None:
-            self.process.kill()
+        if self.process is not None:
+            if self.process.poll() is None:
+                self.process.kill()
             self.process.wait(timeout=5)
+            for pipe in (self.process.stdin, self.process.stdout):
+                try:
+                    pipe.close()
+                except OSError:
+                    pass
         self.process = None
 
 
-def serve(bench, version, port):
+def serve(console, version, port):
     mutex = threading.Lock()
     done = threading.Event()
     failure = None
 
     def simulate():
         nonlocal failure
-        while not done.wait(TICK_SECONDS):
+        while True:
             with mutex:
-                if failure or bench.machine is None:
+                m = console.machine
+                testing = bool(m and m.test and m.test['status'] == 'running')
+            if done.wait(TEST_TICK if testing else MANUAL_TICK):
+                return
+            with mutex:
+                if failure or console.machine is None:
                     continue
                 try:
-                    bench.machine.advance()
-                except (OSError, InvalidRun) as exc:
+                    console.tick()
+                except (OSError, InvalidRun, subprocess.SubprocessError) as exc:
                     failure = str(exc)
+
+    meta = page_meta()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -242,11 +282,15 @@ def serve(bench, version, port):
         def do_GET(self):
             if self.path == '/':
                 self.send(200, (ROOT / 'live.html').read_bytes(), 'text/html; charset=utf-8')
+            elif self.path == '/sorter_view.js':
+                self.send(200, (ROOT / 'sorter_view.js').read_bytes(), 'text/javascript; charset=utf-8')
+            elif self.path == '/meta':
+                self.send(200, meta)
             elif self.path == '/state':
                 with mutex:
-                    data = (bench.machine.snapshot() if bench.machine else {}) | {
-                        'version': version, 'platform': bench.platform, 'session': bench.session,
-                        'tick_seconds': TICK_SECONDS, 'error': failure}
+                    data = (console.machine.snapshot() if console.machine else {}) | {
+                        'version': version, 'platform': console.platform, 'session': console.session,
+                        'report': console.report, 'queued': list(console.queue), 'error': failure}
                 self.send(200, data)
             else:
                 self.send(404, {'error': 'Not found'})
@@ -258,27 +302,35 @@ def serve(bench, version, port):
                 return
             parts = self.path.strip('/').split('/')
             with mutex:
-                if parts[:2] == ['control', 'build'] and len(parts) == 3 and parts[2] in ('fixed', 'bug'):
-                    try:
-                        bench.start(parts[2])
-                    except (OSError, InvalidRun, subprocess.SubprocessError) as exc:
-                        failure = f'Could not start the {parts[2]} build: {exc}'
-                        result = (503, {'error': failure})
-                    else:
-                        failure = None
-                        result = (200, {'ok': True})
-                elif parts[0] != 'control' or len(parts) != 2:
-                    result = (404, {'error': 'Not found'})
-                elif failure:
-                    result = (503, {'error': failure})
-                else:
-                    try:
-                        bench.machine.act(parts[1])
-                    except ValueError as exc:
-                        result = (409, {'error': str(exc)})
-                    else:
-                        result = (200, {'ok': True})
+                result = self.route(parts)
             self.send(*result)
+
+        def route(self, parts):
+            nonlocal failure
+            if parts[0] != 'control' or len(parts) not in (2, 3):
+                return 404, {'error': 'Not found'}
+            try:
+                if parts[1:2] == ['build'] and len(parts) == 3 and parts[2] in VARIANTS:
+                    console.queue.clear()
+                    console.start(parts[2])
+                elif parts[1:2] == ['test'] and len(parts) == 3 and (parts[2] in SCENARIOS or parts[2] == 'all'):
+                    names = list(SCENARIOS) if parts[2] == 'all' else [parts[2]]
+                    console.queue[:] = names[1:]
+                    console.run_test(names[0])
+                elif len(parts) == 2 and not failure:
+                    console.machine.act(parts[1])
+                    return 200, {'ok': True}
+                elif len(parts) == 2:
+                    return 503, {'error': failure}
+                else:
+                    return 404, {'error': 'Not found'}
+            except ValueError as exc:
+                return 409, {'error': str(exc)}
+            except (OSError, InvalidRun, subprocess.SubprocessError) as exc:
+                failure = f'Could not start the controller: {exc}'
+                return 503, {'error': failure}
+            failure = None
+            return 200, {'ok': True}
 
     with ThreadingHTTPServer(('127.0.0.1', port), Handler) as http:
         origin = f'http://127.0.0.1:{http.server_port}'
@@ -296,7 +348,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--host', action='store_true', help='Explicitly use a host build instead of QNX')
     parser.add_argument('--port', type=int, default=8765, help='Loopback port for the web console')
-    parser.add_argument('--variant', choices=('fixed', 'bug'), default='fixed',
+    parser.add_argument('--variant', choices=VARIANTS, default='fixed',
                         help='Controller build to start with (switchable from the page)')
     parser.add_argument('--target', choices=sorted(TARGETS), default='qemu',
                         help='QNX guest preset (default: qemu at 127.0.0.1:2240)')
@@ -305,25 +357,25 @@ def main():
     parser.add_argument('--ssh-dir', help='Override the folder holding lab_identity and known_hosts')
     args = parser.parse_args()
     target = TARGETS[args.target]
-    bench = None
+    console = None
     try:
         if args.host:
-            bench = Bench(host_command, 'host')
+            console = Console(host_command, 'host')
             version = 'Development host — NOT QNX'
         else:
             launch, version = guest_launcher(args.guest or target['guest'], args.ssh_port or target['port'],
                                              args.ssh_dir or target['ssh_dir'])
-            bench = Bench(launch, 'qnx')
-        bench.start(args.variant)
-        serve(bench, version, args.port)
+            console = Console(launch, 'qnx')
+        console.start(args.variant)
+        serve(console, version, args.port)
     except KeyboardInterrupt:
         return 0
     except (OSError, InvalidRun, subprocess.SubprocessError) as exc:
         print(f'Live conveyor could not start: {exc}', flush=True)
         return 2
     finally:
-        if bench is not None:
-            bench.stop()
+        if console is not None:
+            console.stop()
     return 0
 
 

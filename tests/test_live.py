@@ -1,8 +1,8 @@
-import subprocess
 import unittest
 
-from lab import Controller, ROOT, host_command
-from live import TARGETS, Machine, ssh_commands
+from lab import ROOT, host_command, start_controller
+from live import TARGETS, Console, Machine, ssh_commands
+from plant import SCENARIOS
 
 
 class GuestCommandTest(unittest.TestCase):
@@ -25,73 +25,68 @@ class GuestCommandTest(unittest.TestCase):
         self.assertIn('UserKnownHostsFile=C:/keys/lab/known_hosts', ssh)
 
 
-def held_start_reset(test, variant):
-    """Jam the box, hold START through RESET, and return the machine right after RESET."""
-    process = subprocess.Popen(host_command(variant), stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-    test.addCleanup(process.__exit__, None, None, None)  # closes pipes and waits; runs after kill
-    test.addCleanup(process.kill)
-    controller = Controller(process)
-    test.assertEqual(controller.receive(), f'CONVEYOR/1 host {variant}')
-    machine = Machine(controller, variant)
-    machine.act('jam')
-    machine.act('hold')
-    for _ in range(8):
-        machine.advance()
-    test.assertEqual((machine.state, machine.position), ('JAMMED', 2))
-    machine.act('clear')
-    machine.act('reset')
-    machine.advance()
-    return machine
+class ConsoleTest(unittest.TestCase):
+    def console(self, variant):
+        console = Console(host_command, 'host')
+        self.addCleanup(console.stop)
+        console.start(variant)
+        return console
+
+    def run_live_test(self, console, name):
+        console.run_test(name)
+        for _ in range(SCENARIOS[name]['ticks']):
+            console.tick()
+        return console.report[console.machine.variant][name]
+
+    def test_live_tests_give_the_same_verdicts_as_lab(self):
+        expected = {('fixed', 'stuck-start'): 'PASS', ('restart-bug', 'stuck-start'): 'FAIL',
+                    ('fixed', 'sort'): 'PASS', ('sort-bug', 'sort'): 'FAIL', ('fixed', 'lane-full'): 'PASS'}
+        for (variant, name), verdict in expected.items():
+            with self.subTest(variant=variant, scenario=name):
+                result = self.run_live_test(self.console(variant), name)
+                self.assertEqual(result['verdict'], verdict, result['first_failure'])
+
+    def test_restart_bug_failure_names_the_rule_and_tick(self):
+        result = self.run_live_test(self.console('restart-bug'), 'stuck-start')
+        self.assertEqual((result['first_failure']['rule'], result['first_failure']['tick']), ('unexpected-start', 10))
+
+    def test_manual_controls_are_locked_while_a_test_runs(self):
+        console = self.console('fixed')
+        console.run_test('sort')
+        with self.assertRaises(ValueError):
+            console.machine.act('stop')
+
+    def test_auto_feed_sorts_random_boxes_correctly_with_the_fixed_build(self):
+        console = self.console('fixed')
+        m = console.machine
+        m.act('auto')
+        m.act('start')
+        for _ in range(60):
+            console.tick()
+            if m.bench.plant.lanes['A'] and len(m.bench.plant.lanes['A']) >= 3:
+                m.act('unloadA')
+            if len(m.bench.plant.lanes['B']) >= 3:
+                m.act('unloadB')
+        snap = m.snapshot()
+        self.assertGreaterEqual(snap['correct'], 20)
+        self.assertEqual((snap['wrong'], snap['failures']), (0, []))
+
+    def test_snapshot_has_what_the_page_draws(self):
+        console = self.console('fixed')
+        console.machine.act('feedA')
+        console.machine.act('start')
+        console.tick()
+        snap = console.machine.snapshot()
+        self.assertEqual(snap['belt'][1], [1, 'A'])
+        self.assertEqual(snap['frame'], '1 0 0 0 0 0 1 0 0')
+        self.assertEqual(snap['output'], '1 RUN B RUNNING .....')
+        self.assertEqual(snap['lanes'], {'A': [], 'B': []})
 
 
-class SafetyMonitorTest(unittest.TestCase):
-    def test_fixed_build_stays_stopped_after_reset_with_start_held(self):
-        machine = held_start_reset(self, 'fixed')
-        for _ in range(3):
-            machine.advance()
-        self.assertEqual((machine.motor, machine.state, machine.position), ('STOP', 'READY', 2))
-        self.assertTrue(machine.awaiting_start)
-        self.assertIsNone(machine.violation)
-        self.assertTrue(all(machine.progress.values()), machine.progress)
-        machine.act('hold')  # release
-        machine.advance()
-        machine.act('start')
-        machine.advance()
-        self.assertEqual((machine.motor, machine.position), ('RUN', 3))
-        self.assertFalse(machine.awaiting_start)
-        self.assertIsNone(machine.violation)
-
-    def test_bug_build_restarts_on_reset_and_is_flagged(self):
-        machine = held_start_reset(self, 'bug')
-        self.assertEqual((machine.motor, machine.state, machine.position), ('RUN', 'RUNNING', 3))
-        self.assertEqual(machine.violation['tick'], machine.tick)
-        self.assertEqual(machine.violation['output'], f'{machine.tick} RUN RUNNING')
-        self.assertEqual(machine.events[0]['kind'], 'violation')
-
-
-class LiveTest(unittest.TestCase):
-    def test_interactive_jam_recovery_with_native_controller(self):
-        with subprocess.Popen(host_command('fixed'), stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
-            controller = Controller(process)
-            self.assertEqual(controller.receive(), 'CONVEYOR/1 host fixed')
-            machine = Machine(controller)
-            machine.advance()
-            self.assertEqual((machine.motor, machine.position), ('STOP', 0))
-            machine.act('jam')
-            machine.act('start')
-            for _ in range(7):
-                machine.advance()
-            self.assertEqual((machine.state, machine.position), ('JAMMED', 2))
-            with self.assertRaises(ValueError):
-                machine.act('reset')
-            machine.act('clear')
-            machine.act('reset')
-            machine.advance()
-            self.assertEqual((machine.state, machine.position), ('READY', 2))
-            machine.act('start')
-            machine.advance()
-            self.assertEqual((machine.motor, machine.position), ('RUN', 3))
-            machine.advance()
-            machine.advance()
-            self.assertEqual(machine.delivered, 1)
-            controller.finish()
+class StartControllerTest(unittest.TestCase):
+    def test_banner_must_match_variant(self):
+        process, controller = start_controller(host_command('sort-bug'), 'host', 'sort-bug')
+        with process:
+            machine = Machine(controller, 'sort-bug')
+            self.assertEqual(machine.variant, 'sort-bug')
+            process.kill()

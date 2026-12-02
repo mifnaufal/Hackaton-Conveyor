@@ -1,85 +1,197 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Conveyor Test Lab | Evidence Replay</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QNX Sorting Line Test Lab · Replay</title>
 <style>
-:root{color-scheme:dark;background:#161c22;color:#edf0eb;font:1rem/1.45 'Trebuchet MS',sans-serif;--line:#53636b;--amber:#ffca76;--mint:#a5e5c6}
-body{max-width:66rem;margin:1.6rem auto;padding:0 1rem}h1{font-size:1.8rem;margin:.2rem 0}p{margin:.4rem 0 1rem}
-small,output,th,.label{font-family:Consolas,monospace}small{color:var(--amber);letter-spacing:.08em}
-.controls{display:flex;flex-wrap:wrap;align-items:end;gap:.65rem;margin:1rem 0}label{display:grid;gap:.25rem}select,button{font:inherit;min-height:2.75rem;padding:.35rem .65rem;border:1px solid var(--line);border-radius:.25rem;background:#222e35;color:inherit}button{cursor:pointer}button:disabled{opacity:.55;cursor:default}
-:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
-.belt{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.2rem;padding:1rem .35rem .35rem;border:1px solid var(--line);background:#0e1317}.slot{text-align:center;min-width:0;display:grid;gap:.4rem}.parcel{height:2.1rem;display:grid;place-items:center;background:#253039;color:var(--amber);font:900 1.45rem/1 Consolas,monospace}.sensor{height:2.4rem;font-size:.81rem}.active{color:var(--mint);font-weight:bold}
-.status{display:flex;flex-wrap:wrap;gap:.8rem;align-items:baseline;border-bottom:1px solid var(--line);padding:.8rem 0}#verdict:empty{display:none}#verdict{color:var(--mint);font-weight:700}#verdict[data-result=FAIL],#verdict[data-result=INVALID]{color:var(--amber)}
-#details{min-height:1.5rem;color:var(--amber)}.table{overflow-x:auto;max-height:18rem}table{width:100%;border-collapse:collapse;text-align:left}caption{text-align:left;margin:.5rem 0}th,td{border-bottom:1px solid var(--line);padding:.4rem;white-space:nowrap}thead th{position:sticky;top:0;background:#222e35}tr[aria-current=true]{background:#33444d}tr.fail td:first-child{color:var(--amber);font-weight:bold}
+:root{color-scheme:dark;--bg:#0f1517;--panel:#162024;--line:#2f4148;--text:#eef3f1;--muted:#9fb1b6;--good:#6fd69b;--bad:#ff7a6b;--warn:#ffc16b;background:var(--bg);color:var(--text);font:15px/1.5 'Segoe UI',system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0}main{max-width:1240px;margin:auto;padding:20px 18px 48px}
+h1,h2{margin:0;line-height:1.2}h1{font-size:2rem}h2{font-size:1.1rem}
+code,.mono{font-family:Consolas,'Cascadia Mono',monospace}.muted{color:var(--muted)}.small{font-size:.86rem}
+button{font:inherit;color:inherit;min-height:40px;border:1px solid #5d727a;background:#243238;padding:6px 14px;border-radius:8px;cursor:pointer}
+button:hover:not(:disabled){border-color:#9fb1b6}button:disabled{opacity:.4;cursor:default}button:focus-visible,input:focus-visible{outline:2px solid var(--warn);outline-offset:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between;align-items:flex-end;margin-bottom:18px}
+.kicker{font:700 .75rem Consolas,monospace;letter-spacing:.1em;color:#9fe0bf;text-transform:uppercase}
+.lede{margin:6px 0 0;max-width:720px;color:#d3ddda;font-size:1.05rem}
+.pill{display:inline-flex;gap:8px;align-items:center;font:.8rem Consolas,monospace;border:1px solid #3f7a5f;border-radius:999px;padding:6px 12px;background:#14231c}
+.pill.host{border-color:#8a6a2c;background:#261f12;color:var(--warn)}.pill i{width:9px;height:9px;border-radius:50%;background:currentColor}
+table{border-collapse:collapse;width:100%;font-size:.92rem}th,td{padding:8px;border-top:1px solid var(--line);text-align:left;vertical-align:middle}
+th{color:var(--muted);font-weight:600}thead th{border-top:0}
+td button{min-height:34px;padding:3px 10px;font:700 .78rem Consolas,monospace;width:100%;text-align:left}
+td button.PASS{color:var(--good);border-color:#3f7a5f;background:#14231c}td button.FAIL{color:#ffd5cf;border-color:var(--bad);background:#3a1d1a}
+td button[aria-pressed=true]{box-shadow:0 0 0 2px var(--warn)}
+.machine{padding:0;overflow:hidden;margin-top:14px}
+.status{display:flex;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);font-weight:600;font-size:1.05rem}
+.status .dot{width:12px;height:12px;border-radius:50%;background:var(--muted);flex:none}
+.status.run .dot{background:var(--good)}.status.wait .dot{background:var(--warn)}.status.bad{background:#2a1513;color:#ffd5cf}.status.bad .dot{background:var(--bad)}
+.status .sub{display:block;font-weight:400;color:var(--muted);font-size:.9rem}
+#view svg{display:block;width:100%;height:auto}
+.player{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 16px;border-top:1px solid var(--line)}
+.player input[type=range]{flex:1;min-width:180px;accent-color:#9fe0bf}
+.player .tick{font:700 .95rem Consolas,monospace;min-width:120px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}@media(max-width:900px){.two{grid-template-columns:1fr}}
+.frow{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.fv{border:1px solid var(--line);border-radius:6px;padding:3px 7px;text-align:center;background:#11191c;min-width:62px}
+.fv b{display:block;font:700 1rem Consolas,monospace}.fv small{display:block;font-size:.68rem;color:var(--muted)}.fv.on{border-color:var(--warn)}
+.why{padding:10px 12px;border-radius:8px;background:#2a1513;border:1px solid #8a3a33;color:#ffd5cf;font-size:.92rem;margin-top:8px}.why.okay{background:#14231c;border-color:#3f7a5f;color:#c9f1d8}
+ul.acts{margin:6px 0 0;padding-left:18px}
+footer{margin-top:24px;color:var(--muted);font-size:.82rem;border-top:1px solid var(--line);padding-top:12px}
 </style>
-<body>
 <main>
-<small>EVIDENCE REPLAY · SIMULATION ONLY</small>
-<h1>Conveyor Test Lab</h1>
-<p id="source">Loading recorded controller traces…</p>
-<div class="controls">
-<label>Build<select id="variant"><option value="0">Fixed</option><option value="1">Known bug</option></select></label>
-<label>Scenario<select id="scenario"><option>normal</option><option>jam</option><option selected>recovery</option></select></label>
-<button id="prev" type="button">Previous tick</button><button id="next" type="button">Next tick</button><button id="jump" type="button">Jump to result</button>
-</div>
-<div class="belt" id="belt" role="img" aria-label="Simulated conveyor"></div>
-<div class="status" role="status"><output id="tick"></output><output id="motor"></output><output id="verdict"></output></div>
-<p id="details"></p>
-<div class="table" tabindex="0" aria-label="Scrollable trace"><table><caption>Recorded input and output by simulation tick</caption><thead><tr><th scope="col">Tick</th><th scope="col">In</th><th scope="col">Out</th><th scope="col">Start</th><th scope="col">Reset</th><th scope="col">Motor</th><th scope="col">State</th><th scope="col">Package</th></tr></thead><tbody id="trace"></tbody></table></div>
+<header>
+ <div>
+  <div class="kicker">QNX 8.0 · Recorded test runs</div>
+  <h1>Sorting Line Test Lab · Replay</h1>
+  <p class="lede">Each cell below is a real recorded run: the same scripted situation played against three controller builds. Pick one to watch what the machine did, tick by tick, and where a rule broke.</p>
+ </div>
+ <span class="pill" id="target"><i></i><span></span></span>
+</header>
+
+<section class="card" aria-labelledby="mh">
+ <h2 id="mh">Test report</h2>
+ <p class="muted small" style="margin:4px 0 8px">Rows are the five scripted tests. Columns are the three controller builds. A correct test bench fails the two buggy builds and passes the correct one.</p>
+ <div style="overflow-x:auto"><table id="matrix"><thead><tr><th>Test</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<section class="card machine" aria-label="Replay">
+ <div class="status" id="status" role="status"><span class="dot"></span><span><span id="headline"></span><span class="sub" id="detail"></span></span></div>
+ <div id="view"></div>
+ <div class="player">
+  <button id="back" aria-label="Previous tick">◀</button>
+  <button id="play" style="min-width:88px">▶ Play</button>
+  <button id="fwd" aria-label="Next tick">▶|</button>
+  <input type="range" id="scrub" min="0" value="0" aria-label="Tick">
+  <span class="tick" id="tick"></span>
+ </div>
+</section>
+
+<section class="two">
+ <div class="card">
+  <h2 id="runtitle"></h2>
+  <p class="muted small" id="story" style="margin:4px 0 0"></p>
+  <div id="verdict" class="why"></div>
+ </div>
+ <div class="card">
+  <h2>This tick</h2>
+  <div class="small muted" style="margin-top:6px">What happened on the test bench</div>
+  <ul class="acts small" id="acts"></ul>
+  <div class="small muted" style="margin-top:10px">Sensors sent to the controller</div>
+  <div class="frow" id="frame"></div>
+  <div class="small muted">Controller's answer</div>
+  <div class="frow" id="out"></div>
+ </div>
+</section>
+
+<footer>Generated by <code>make_demo.py</code> from <code>lab.py --json</code> reports (protocol <span class="mono" id="proto"></span>). Works offline: open this file in any browser.</footer>
 </main>
+
 <script id="reports" type="application/json">/* LAB_REPORTS */</script>
+<script>/* SORTER_VIEW */</script>
 <script>
 'use strict';
-const get = id => document.getElementById(id);
-const binding = ['variant','scenario','prev','next','jump','belt','tick','motor','verdict','details','source','trace'];
-const ui = Object.fromEntries(binding.map(id => [id,get(id)]));
-let active = 0, reports;
-try { reports = JSON.parse(get('reports').textContent); }
-catch { ui.source.textContent = 'No report embedded. Generate an offline replay with make_demo.py.'; }
-function node(tag, text, name) {
-  const item = document.createElement(tag);
-  item.textContent = text;
-  if (name) item.className = name;
-  return item;
+const $ = id => document.getElementById(id);
+const DATA = JSON.parse($('reports').textContent);
+const meta = DATA.meta, reports = DATA.reports;
+const ACTIONS = {start: 'Operator pressed START', hold: 'START button got stuck on', release: 'Stuck START button released',
+  stop: 'Operator pressed STOP', reset: 'Operator pressed RESET', jam: 'A box got jammed on the belt (test fault)',
+  clear: 'The jam was cleared', feedA: 'A box labelled A was put on the belt', feedB: 'A box labelled B was put on the belt',
+  unloadA: 'Lane A was emptied', unloadB: 'Lane B was emptied'};
+const FRAME = [['scan', 'box at scanner'], ['label', 'label (0=A 1=B)'], ['pe_div', 'box at diverter'], ['full_a', 'lane A full'],
+  ['full_b', 'lane B full'], ['start', 'START'], ['stop', 'STOP'], ['reset', 'RESET']];
+const view = createSorterView($('view'), meta);
+let sel = {v: reports.findIndex(r => r.scenarios.some(s => s.verdict === 'FAIL')), s: 0}, pos = 0, timer = null;
+if (sel.v < 0) sel.v = 0;
+else sel.s = reports[sel.v].scenarios.findIndex(s => s.verdict === 'FAIL');
+
+const platform = reports[0].platform;
+$('target').className = 'pill' + (platform === 'qnx' ? '' : ' host');
+$('target').lastElementChild.textContent = platform === 'qnx' ? 'Recorded on a QNX 8.0 target' : 'Recorded on host build (not QNX evidence)';
+$('proto').textContent = reports[0].protocol;
+
+const head = $('matrix').tHead.rows[0];
+reports.forEach(r => { const th = document.createElement('th'); th.textContent = meta.variants[r.variant] || r.variant; head.append(th); });
+meta.scenarios.forEach((sc, si) => {
+  const tr = $('matrix').tBodies[0].insertRow();
+  const th = document.createElement('th'); th.scope = 'row'; th.textContent = sc.title; tr.append(th);
+  reports.forEach((r, vi) => {
+    const run = r.scenarios.find(x => x.name === sc.name), b = document.createElement('button');
+    b.className = run.verdict; b.dataset.v = vi; b.dataset.s = r.scenarios.indexOf(run);
+    b.textContent = run.verdict + (run.first_failure ? ` · tick ${run.first_failure.tick}` : '');
+    b.onclick = () => choose(vi, +b.dataset.s);
+    tr.insertCell().append(b);
+  });
+});
+
+function run() { return reports[sel.v].scenarios[sel.s]; }
+function info(name) { return meta.scenarios.find(x => x.name === name) || {title: name, story: ''}; }
+
+function choose(v, s) {
+  pause(); sel = {v, s}; pos = 0;
+  for (const b of document.querySelectorAll('#matrix button')) b.setAttribute('aria-pressed', +b.dataset.v === v && +b.dataset.s === s);
+  const r = run(), i = info(r.name), f = r.first_failure;
+  $('scrub').max = r.trace.length - 1;
+  $('runtitle').textContent = `${i.title} · ${meta.variants[reports[v].variant] || reports[v].variant}`;
+  $('story').textContent = i.story;
+  const why = $('verdict');
+  why.className = 'why' + (r.verdict === 'PASS' ? ' okay' : '');
+  why.replaceChildren();
+  if (r.verdict === 'PASS') why.textContent = `✓ Passed. Every rule held for all ${r.trace.length} ticks.`;
+  else {
+    why.append(`✗ ${r.verdict} at tick ${f ? f.tick : '?'}: ${f ? f.message : r.error || ''}`);
+    if (f) {
+      const d = document.createElement('div'); d.textContent = `Expected ${f.expected}, got ${f.actual}.`; why.append(d);
+      const b = document.createElement('button'); b.textContent = `Jump to tick ${f.tick}`; b.style.marginTop = '8px';
+      b.onclick = () => seek(r.trace.findIndex(row => row.tick === f.tick)); why.append(b);
+    }
+  }
+  draw(false);
 }
-function selection() { return reports[Number(ui.variant.value)].scenarios.find(s => s.name === ui.scenario.value); }
-function render(scroll = false) {
-  const report = reports[Number(ui.variant.value)], sample = selection();
-  const row = sample.trace[active], issue = sample.first_failure;
-  ui.source.textContent = (report.platform === 'host' ? 'Recorded on the development host — not QNX proof.' : 'Recorded against a controller reporting QNX.') + ' The browser replays the trace, not the controller.';
-  ui.verdict.textContent = sample.verdict;
-  ui.verdict.dataset.result = sample.verdict;
-  ui.tick.textContent = row ? `Tick ${row.tick} / ${sample.trace.length}` : 'No valid ticks';
-  ui.motor.textContent = row ? `Motor ${row.motor} · ${row.state}` : '';
-  ui.details.textContent = issue ? `First failure at tick ${issue.tick}: ${issue.check}, expected ${issue.expected}, observed ${issue.actual}.` : sample.error || '';
-  ui.prev.disabled = active === 0;
-  ui.next.disabled = active >= sample.trace.length - 1;
-  ui.jump.disabled = sample.trace.length === 0;
-  ui.belt.replaceChildren(...Array.from({length:5}, (_, index) => {
-    const slot = node('div', '', 'slot');
-    slot.append(node('div', row?.position === index ? '■' : '·','parcel'));
-    const sensor = index === 0 ? 'Inlet' : index === 4 ? 'Outlet' : '';
-    const lit = index === 0 ? row?.inlet : index === 4 && row?.outlet;
-    slot.append(node('div', sensor ? `${sensor}: ${lit ? 'ON' : 'OFF'}` : '', 'sensor' + (lit ? ' active' : '')));
-    return slot;
+
+function status(row) {
+  const f = (row.failures || [])[0];
+  if (f) return ['bad', 'Rule broken: ' + f.message, `Expected ${f.expected}, got ${f.actual}.`];
+  const full = row.belt[meta.diverter] ? row.belt[meta.diverter][1] : '?';
+  return ({RUNNING: ['run', 'Running: sorting boxes', 'The scanner reads each label and the diverter picks the lane.'],
+    STOPPED: ['', 'Stopped', 'The belt waits for START.'],
+    HOLDING: ['wait', `Waiting: lane ${full} is full`, 'The box at the diverter waits until its lane is emptied.'],
+    JAMMED: ['bad', 'Jam detected: belt stopped', 'A box never reached the diverter. It needs clearing, then RESET.'],
+    READY: ['wait', 'Ready after reset', 'The belt must stay stopped until START is pressed again.']})[row.state] || ['', row.state, ''];
+}
+
+function chips(host, pairs) {
+  host.replaceChildren(...pairs.map(([v, label, on]) => {
+    const d = document.createElement('div'); d.className = 'fv' + (on ? ' on' : '');
+    const b = document.createElement('b'); b.textContent = v; const s = document.createElement('small'); s.textContent = label;
+    d.append(b, s); return d;
   }));
-  ui.belt.setAttribute('aria-label', `Simulated conveyor: ${row?.delivered ? 'package delivered' : row?.position == null ? 'no package' : `package at position ${row.position}`}`);
-  ui.trace.replaceChildren(...sample.trace.map((entry, index) => {
-    const tr = node('tr','',index === issue?.tick - 1 ? 'fail' : '');
-    if (index === active) tr.setAttribute('aria-current','true');
-    tr.append(...[entry.tick,entry.inlet,entry.outlet,entry.start,entry.reset,entry.motor,entry.state,entry.delivered ? 'delivered' : entry.position ?? '—'].map(value => node('td',String(value))));
-    return tr;
-  }));
-  if (scroll) ui.trace.querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'});
 }
-if (reports) {
-  for (const menu of [ui.variant,ui.scenario]) menu.addEventListener('change', () => {active = 0; render();});
-  ui.prev.addEventListener('click', () => {active--; render(true);});
-  ui.next.addEventListener('click', () => {active++; render(true);});
-  ui.jump.addEventListener('click', () => {const sample = selection(); active = (sample.first_failure?.tick ?? sample.trace.length) - 1; render(true);});
-  render();
+
+function draw(animate) {
+  const r = run(), row = r.trace[pos];
+  const earlier = r.trace.slice(0, pos + 1).some(x => (x.failures || []).length);
+  view.render(row, {tick: animate ? 0.45 : 0.001, alarm: earlier});
+  const [cls, h, d] = status(row);
+  $('status').className = 'status ' + cls; $('headline').textContent = h; $('detail').textContent = d;
+  $('scrub').value = pos; $('tick').textContent = `tick ${row.tick} / ${r.trace[r.trace.length - 1].tick}`;
+  const acts = [...(row.actions || []).map(a => ACTIONS[a] || a), ...(row.skipped || []).map(a => `(skipped: ${ACTIONS[a] || a})`)];
+  const ex = row.exited;
+  if (ex) acts.push(`Box #${ex.id} (label ${ex.label}) left the belt into lane ${ex.lane}` + (ex.label === ex.lane ? ' ✓' : ' ✗ wrong lane'));
+  $('acts').replaceChildren(...(acts.length ? acts : ['Nothing new, the machine just keeps going']).map(t => { const li = document.createElement('li'); li.textContent = t; return li; }));
+  chips($('frame'), FRAME.map(([k, label]) => [row.frame[k], label, row.frame[k] && !['label'].includes(k)]));
+  chips($('out'), [[row.motor, 'motor', row.motor === 'RUN'], [row.divert, 'diverter'], [row.state, 'state', false], [row.track, 'memory (cells 2-6)', false]]);
+  $('back').disabled = pos === 0; $('fwd').disabled = pos === r.trace.length - 1;
 }
+
+function seek(i) { pos = Math.max(0, Math.min(run().trace.length - 1, i)); draw(true); }
+function pause() { clearInterval(timer); timer = null; $('play').textContent = '▶ Play'; }
+function play() {
+  if (pos >= run().trace.length - 1) { pos = 0; draw(false); }
+  $('play').textContent = '❚❚ Pause';
+  timer = setInterval(() => { if (pos >= run().trace.length - 1) return pause(); seek(pos + 1); }, 550);
+}
+$('play').onclick = () => timer ? pause() : play();
+$('back').onclick = () => { pause(); seek(pos - 1); };
+$('fwd').onclick = () => { pause(); seek(pos + 1); };
+$('scrub').oninput = e => { pause(); pos = +e.target.value; draw(false); };
+choose(sel.v, sel.s);
 </script>
-</body>
-</html>
