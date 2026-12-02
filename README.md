@@ -78,4 +78,6 @@ The runner starts a fresh controller process for each case, locally or via SSH w
 - **Jam:** a package enters but gets blocked before reaching the outlet; the controller stops at the six-tick simulated deadline.
 - **Recovery:** remove the obstruction, place a package back on the belt, and reset while the old START signal is still held. The package must not move until START is released and asserted again. The known-bug build moves it at tick 10, on RESET.
 
-Submission is not ready until the project license and public repository are in place and a demo video is prepared. Do not publish the proprietary QNX SDK or VM images with the project.
+## License
+
+This project's source code is released under the [MIT License](LICENSE). It does not include and does not license the QNX SDP, QNX target images, or any VM images. Obtain those from QNX under their own terms and do not publish them with this project.
