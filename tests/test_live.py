@@ -25,6 +25,50 @@ class GuestCommandTest(unittest.TestCase):
         self.assertIn('UserKnownHostsFile=C:/keys/lab/known_hosts', ssh)
 
 
+def held_start_reset(test, variant):
+    """Jam the box, hold START through RESET, and return the machine right after RESET."""
+    process = subprocess.Popen(host_command(variant), stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    test.addCleanup(process.__exit__, None, None, None)  # closes pipes and waits; runs after kill
+    test.addCleanup(process.kill)
+    controller = Controller(process)
+    test.assertEqual(controller.receive(), f'CONVEYOR/1 host {variant}')
+    machine = Machine(controller, variant)
+    machine.act('jam')
+    machine.act('hold')
+    for _ in range(8):
+        machine.advance()
+    test.assertEqual((machine.state, machine.position), ('JAMMED', 2))
+    machine.act('clear')
+    machine.act('reset')
+    machine.advance()
+    return machine
+
+
+class SafetyMonitorTest(unittest.TestCase):
+    def test_fixed_build_stays_stopped_after_reset_with_start_held(self):
+        machine = held_start_reset(self, 'fixed')
+        for _ in range(3):
+            machine.advance()
+        self.assertEqual((machine.motor, machine.state, machine.position), ('STOP', 'READY', 2))
+        self.assertTrue(machine.awaiting_start)
+        self.assertIsNone(machine.violation)
+        self.assertTrue(all(machine.progress.values()), machine.progress)
+        machine.act('hold')  # release
+        machine.advance()
+        machine.act('start')
+        machine.advance()
+        self.assertEqual((machine.motor, machine.position), ('RUN', 3))
+        self.assertFalse(machine.awaiting_start)
+        self.assertIsNone(machine.violation)
+
+    def test_bug_build_restarts_on_reset_and_is_flagged(self):
+        machine = held_start_reset(self, 'bug')
+        self.assertEqual((machine.motor, machine.state, machine.position), ('RUN', 'RUNNING', 3))
+        self.assertEqual(machine.violation['tick'], machine.tick)
+        self.assertEqual(machine.violation['output'], f'{machine.tick} RUN RUNNING')
+        self.assertEqual(machine.events[0]['kind'], 'violation')
+
+
 class LiveTest(unittest.TestCase):
     def test_interactive_jam_recovery_with_native_controller(self):
         with subprocess.Popen(host_command('fixed'), stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:

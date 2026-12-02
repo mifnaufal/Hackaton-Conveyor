@@ -33,7 +33,28 @@ Boot the QEMU guest (see below), then run `python live.py` from this directory a
 
 By default it uses the `qemu` preset: `root@127.0.0.1`, port `2240`, and `build/qnx-qemu/ssh/{lab_identity,known_hosts}`. Override with `--target vbox` (our earlier VirtualBox guest) or `--guest`, `--ssh-port`, `--ssh-dir` for another QNX 8.0 guest.
 
-With a box on the belt, click **Create jam**, then **Start**. Watch the box hit the obstruction and the QNX output switch to `STOP JAMMED`. Click **Clear jam → Reset** and observe `STOP READY` with the box stationary. Click **Start** again to watch the box pass the outlet. **Load box** adds another box once the belt is empty. The inputs and latest native output are printed below the machine. Press Ctrl+C in the launcher terminal to stop the console.
+The page explains itself. It shows:
+
+- the machine: belt, box, two photo-eyes with their beams, drive motor, and stack light;
+- an operator panel: **START**, **Hold START**, **RESET**;
+- test-bench faults: **Create jam**, **Clear jam**, **Load box**;
+- the exact sensor frame and decision exchanged with QNX on every tick, with each field labelled;
+- a guided scenario, a live safety check, and an event log.
+
+Both builds are uploaded to the guest. Switch between **Fixed build** and **Known-bug build** on the page; each switch starts a fresh controller session. `--variant bug` selects the starting build.
+
+Guided scenario, *stuck START after a jam*:
+
+1. Click **Create jam**, then **Hold START**. Hold START keeps START asserted, like a stuck button or a PLC run signal that stays on.
+2. Wait for `STOP JAMMED`. The box never reaches PE2, so the controller stops the belt after 6 ticks.
+3. Click **Clear jam**, then **RESET** while START is still held.
+
+Results:
+
+- **Fixed build:** the belt stays at `STOP READY`. It runs again only after START is released and pressed again.
+- **Known-bug build:** the controller answers `RUN RUNNING` on the RESET tick. The page flags **UNEXPECTED START-UP** and shows the exact frame, e.g. sent `11 0 0 1 1` → got `11 RUN RUNNING`.
+
+The safety rule is: after RESET, the motor must not run until START goes from released to pressed again. This is the same rule as the `recovery` scenario in `lab.py`. Press Ctrl+C in the launcher terminal to stop the console.
 
 ## QNX 8.0 target verification
 
