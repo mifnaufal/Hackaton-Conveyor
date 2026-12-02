@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Conveyor Lab · Live</title>
+<style>
+:root{color-scheme:dark;background:#12181b;color:#edf1ec;font:16px/1.4 'Segoe UI',sans-serif;--line:#3d4e54;--mint:#a6dec0;--warn:#ffc16b}*{box-sizing:border-box}body{max-width:1110px;margin:auto;padding:25px 16px}header,.readout,.controls{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center}header{justify-content:space-between}h1{font-size:1.8rem;margin:0}.tag,code,.label,output{font-family:Consolas,monospace}.tag{color:var(--mint);font-size:.85rem;overflow-wrap:anywhere}.stage{margin:16px 0;border:1px solid var(--line);background:#1a2428;overflow:hidden}svg{display:block;width:100%;height:auto}.controls button{font:inherit;min-height:44px;border:1px solid #74858b;background:#29363b;color:inherit;padding:8px 14px;border-radius:4px;cursor:pointer}.controls button:disabled{opacity:.45;cursor:default}button:focus-visible{outline:2px solid var(--warn);outline-offset:2px}button[data-action=start]{background:#235545}button[data-action=jam]{background:#664721}.readout{border-block:1px solid var(--line);margin:14px 0;padding:12px 0}.label{color:#a9bac0}.alert{color:var(--warn);min-height:1.4em}.sensor{fill:#52676e}.sensor.on{fill:#a6f5be}.rollers{stroke:#9cafb5;stroke-width:2;stroke-linecap:round;opacity:.7}.running .rollers{animation:roll .48s linear infinite}.running #drive{fill:#68c5a2}#box{transition:transform .44s linear}.jam #stopper{visibility:visible}#stopper{visibility:hidden}@keyframes roll{to{transform:translateX(22px)}}@media(prefers-reduced-motion:reduce){#box{transition:none}.running .rollers{animation:none}}
+</style>
+<main>
+<header><div><small>OPERATOR CONSOLE / VIRTUAL EQUIPMENT</small><h1>Conveyor Lab</h1></div><span class="tag" id="target">Connecting…</span></header>
+<div class="stage">
+<svg id="machine" viewBox="0 0 760 290" role="img" aria-label="Live conveyor with rollers, two photoeyes, and a drive motor">
+<defs><clipPath id="beltClip"><path d="M115 106H615L682 174H182Z"/></clipPath><pattern id="floor" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M28 0H0V28" fill="none" stroke="#3d5259" opacity=".35"/></pattern></defs>
+<rect width="760" height="290" fill="url(#floor)"/>
+<path d="M120 239 614 239 699 190 196 190Z" fill="#121a1e" opacity=".8"/>
+<path d="M182 183v53l16 8v-53m110-8v50l14 8v-53m210-5v50l15 8v-53m111-5v50l15 8v-53M125 128v65l13 8v-63m466-10v57l13 9v-54" fill="#42565e" stroke="#8a9da4" stroke-width="2"/>
+<path d="M115 106 182 174v20l-67-64z" fill="#435960" stroke="#94a6ad" stroke-width="2"/>
+<path d="M182 174H682v20H182z" fill="#4c626c" stroke="#94a6ad" stroke-width="2"/>
+<path d="M115 106H615L682 174H182Z" fill="#28383f" stroke="#94a6ad" stroke-width="3"/>
+<g clip-path="url(#beltClip)"><path id="rollers" class="rollers" d=""/></g>
+<g transform="translate(608 194)"><path d="M0 4H46V31H0Z" fill="#3b535c" stroke="#90a8ae" stroke-width="2"/><path id="drive" d="M4 8H36V27H4Z" fill="#758c92"/><path d="M11 8v19m8-19v19m8-19v19" stroke="#2c4148" stroke-width="2"/><ellipse cx="46" cy="17.5" rx="11" ry="13.5" fill="#415961" stroke="#90a8ae" stroke-width="2"/></g>
+<g fill="#a9bac0" font-family="Consolas,monospace" font-size="13"><text x="105" y="64">INLET</text><text x="565" y="64">OUTLET</text><text x="605" y="254">DRIVE MOTOR</text></g>
+<g stroke="#9aadb4" stroke-width="3"><path d="M122 107V78m470 29V78"/><rect id="inletLight" class="sensor" x="114" y="79" width="20" height="12"/><rect id="outletLight" class="sensor" x="584" y="79" width="20" height="12"/></g>
+<g id="stopper" transform="translate(406 109)"><path d="M0 0l55 55v12L0 12z" fill="#ffc16b" stroke="#822f24" stroke-width="2"/><path d="M6 8l6 17m10-2l7 18m9-2l7 18" stroke="#822f24" stroke-width="4"/></g>
+<g id="box" transform="translate(152 138)"><path d="M-23-30 19-30 36-16-6-16Z" fill="#f0c393"/><path d="M-23-30-6-16V8L-23-6Z" fill="#ad714a"/><path d="M-6-16H36V8H-6Z" fill="#d99d69"/><path d="M-3-30 14-16V-7H20V-16L3-30" fill="#8c6548" opacity=".68"/></g>
+</svg></div>
+<div class="controls" aria-label="Operator controls">
+<button data-action="start">Start</button><button data-action="jam">Create jam</button><button data-action="clear">Clear jam</button><button data-action="reset">Reset</button><button data-action="load">Load box</button>
+</div>
+<div class="readout"><span><span class="label">Motor </span><output id="motor">—</output></span><span><span class="label">State </span><output id="state">—</output></span><span><span class="label">Delivered </span><output id="delivered">—</output></span><span><span class="label">Tick </span><output id="tick">—</output></span></div>
+<div><span class="label">Input → </span><code id="input">—</code></div>
+<div><span class="label">Output ← </span><code id="output">—</code></div>
+<p class="alert" id="notice" role="status"></p>
+</main>
+<script>
+'use strict';
+const el = id => document.getElementById(id);
+const buttons = [...document.querySelectorAll('[data-action]')];
+const machine = el('machine');
+let busy = false, state = null, controlError = '';
+el('rollers').setAttribute('d', Array.from({length:26},(_,i)=>`M${i*22+87} 106l67 68`).join(' '));
+function render(){
+ const s=state;
+ if(!s)return;
+ el('target').textContent=s.error ? 'Controller disconnected' : s.version;
+ for(const id of ['state','delivered','tick','input','output']) el(id).textContent=s[id] === '' ? '—' : s[id];
+ el('motor').textContent=s.error ? '—' : s.motor;
+ machine.classList.toggle('running',s.motor==='RUN'&&!s.error);
+ machine.classList.toggle('jam',s.blocked);
+ for(const side of ['inlet','outlet'])el(side+'Light').classList.toggle('on',Boolean(s[side]));
+ const box=el('box');
+ box.style.visibility=s.position===null?'hidden':'visible';
+ if(s.position!==null)box.style.transform=`translate(${152+s.position*115}px, 138px)`;
+ el('notice').textContent=s.error || controlError || (s.state==='JAMMED'?'Clear the obstruction, then Reset.':s.state==='READY'?'Reset complete. Press Start to move the box.':'');
+ for(const button of buttons){const a=button.dataset.action;button.disabled=busy||Boolean(s.error)||(a==='jam'&&(s.blocked||s.position===null||s.position>2))||(a==='clear'&&!s.blocked)||(a==='reset'&&(s.blocked||s.state!=='JAMMED'))||(a==='load'&&s.position!==null)||(a==='start'&&s.state==='RUNNING');}
+}
+for(const b of buttons){b.disabled=true;b.onclick=async()=>{busy=true;controlError='';render();try{const r=await fetch('/control/'+b.dataset.action,{method:'POST'});const data=await r.json();if(!r.ok)controlError=data.error;}catch(e){controlError='Could not deliver command.';}finally{busy=false;render();}};}
+async function refresh(){
+ try{const r=await fetch('/state',{signal:AbortSignal.timeout(4500)});if(!r.ok)throw Error();state=await r.json();render();}
+ catch(e){if(state){state.error='Local console is unreachable.';render();}else {el('target').textContent='Local console is unreachable';}}
+ finally{setTimeout(refresh,160);}
+}
+refresh();
+</script>
+</html>
