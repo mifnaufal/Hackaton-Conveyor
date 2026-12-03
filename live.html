@@ -32,6 +32,7 @@ header{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between;a
 .status.run .dot{background:var(--good)}.status.wait .dot{background:var(--warn)}.status.bad{background:#2a1513;color:#ffd5cf}.status.bad .dot{background:var(--bad)}
 .status .sub{font-weight:400;color:var(--muted);font-size:.92rem}
 #view svg{display:block;width:100%;height:auto}
+@media(max-width:720px){#view{overflow-x:auto}#view svg{width:720px;max-width:none}}
 .score{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line)}
 .score div{padding:10px 14px;border-left:1px solid var(--line)}.score div:first-child{border-left:0}
 .score b{display:block;font-size:1.6rem;line-height:1.1}.score span{color:var(--muted);font-size:.82rem}
@@ -96,7 +97,7 @@ footer{margin-top:24px;color:var(--muted);font-size:.82rem;border-top:1px solid 
  <div class="score">
   <div class="ok"><b id="correct">0</b><span>sorted into the right lane</span></div>
   <div class="no"><b id="wrong">0</b><span>sent to the wrong lane</span></div>
-  <div class="no"><b id="breaks">0</b><span>safety or sorting rules broken</span></div>
+  <div class="no"><b id="breaks">0</b><span>times a safety or sorting rule was broken</span></div>
   <div><b id="stateBig">—</b><span>controller state</span></div>
  </div>
 </section>
@@ -194,7 +195,7 @@ function render() {
   view.render(s, {tick: testing ? meta.test_tick : meta.manual_tick, alarm: (s.failures || []).length > 0});
   const [cls, a, b] = statusFor(s);
   $('status').className = 'status ' + cls; $('statusText').textContent = a; $('statusSub').textContent = b;
-  $('correct').textContent = s.correct; $('wrong').textContent = s.wrong; $('breaks').textContent = (s.failures || []).length;
+  $('correct').textContent = s.correct; $('wrong').textContent = s.wrong; $('breaks').textContent = s.incidents || 0;
   $('stateBig').textContent = s.state;
   for (const b of document.querySelectorAll('[data-build]')) { b.setAttribute('aria-pressed', String(b.dataset.build === s.variant)); b.disabled = busy; }
   // tests
@@ -246,7 +247,8 @@ function render() {
   const hold = document.querySelector('[data-action=hold]'); hold.setAttribute('aria-pressed', String(Boolean(s.hold_start)));
   hold.textContent = s.hold_start ? 'START stuck on: release' : 'START stuck on';
   document.querySelector('[data-action=auto]').setAttribute('aria-pressed', String(Boolean(s.auto_feed)));
-  $('notice').textContent = error || (testing ? 'A test is driving the machine. Your buttons are back when it finishes.' : '');
+  $('notice').textContent = error || (testing ? 'A test is driving the machine. Your buttons are back when it finishes.'
+    : s.belt[0] && s.state !== 'RUNNING' ? 'A box is waiting on the infeed. Add the next box once the belt moves it along.' : '');
   // engineer view
   frameRow($('inRow'), s.frame, IN); frameRow($('outRow'), s.output, OUT);
   const ev = $('events'); ev.replaceChildren();

@@ -26,6 +26,7 @@ td button[aria-pressed=true]{box-shadow:0 0 0 2px var(--warn)}
 .status.run .dot{background:var(--good)}.status.wait .dot{background:var(--warn)}.status.bad{background:#2a1513;color:#ffd5cf}.status.bad .dot{background:var(--bad)}
 .status .sub{display:block;font-weight:400;color:var(--muted);font-size:.9rem}
 #view svg{display:block;width:100%;height:auto}
+@media(max-width:720px){#view{overflow-x:auto}#view svg{width:720px;max-width:none}}
 .player{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 16px;border-top:1px solid var(--line)}
 .player input[type=range]{flex:1;min-width:180px;accent-color:#9fe0bf}
 .player .tick{font:700 .95rem Consolas,monospace;min-width:120px}

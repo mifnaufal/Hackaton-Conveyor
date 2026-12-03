@@ -1,7 +1,7 @@
 import unittest
 
 from lab import ROOT, host_command, start_controller
-from live import TARGETS, Console, Machine, ssh_commands
+from live import TARGETS, Console, Machine, incidents, ssh_commands
 from plant import SCENARIOS
 
 
@@ -70,6 +70,28 @@ class ConsoleTest(unittest.TestCase):
         snap = m.snapshot()
         self.assertGreaterEqual(snap['correct'], 20)
         self.assertEqual((snap['wrong'], snap['failures']), (0, []))
+
+    def test_one_unexpected_restart_counts_as_one_incident_however_long_it_runs(self):
+        console = self.console('restart-bug')
+        m = console.machine
+        for action in ('feedA', 'start'):
+            m.act(action)
+        console.tick()
+        m.act('jam')
+        while m.snapshot()['state'] != 'JAMMED':
+            console.tick()
+        for action in ('hold', 'clear', 'reset'):
+            m.act(action)
+        for _ in range(12):
+            console.tick()
+        snap = m.snapshot()
+        self.assertGreater(len(m.bench.failures), 6)
+        self.assertEqual(snap['incidents'], 1)
+
+    def test_every_box_in_the_wrong_lane_is_its_own_incident(self):
+        failures = [dict(rule='wrong-lane', tick=t) for t in (7, 8, 9)]
+        self.assertEqual(incidents(failures), 3)
+        self.assertEqual(incidents([dict(rule='unexpected-start', tick=t) for t in (10, 11, 12)]), 1)
 
     def test_snapshot_has_what_the_page_draws(self):
         console = self.console('fixed')

@@ -29,6 +29,13 @@ VARIANT_TEXT = {
 
 
 
+def incidents(failures):
+    """Count rule breaks as incidents. A belt that keeps running when it must not breaks the rule on every
+    tick, but that is one incident; every other break (each box, each STOP press) counts on its own."""
+    seen = {(f['rule'], f['tick']) for f in failures}
+    return sum(f['rule'] != 'unexpected-start' or ('unexpected-start', f['tick'] - 1) not in seen for f in failures)
+
+
 def page_meta():
     """What the live page and the offline replay need to draw and explain the machine."""
     return dict(cells=CELLS, scanner=SCANNER, diverter=DIVERTER, jam_cell=JAM_CELL, capacity=LANE_CAPACITY,
@@ -141,6 +148,7 @@ class Machine:
         return dict(tick=b.tick, motor=b.motor, divert=b.divert, state=b.state, track=b.track, frame=b.frame,
                     output=b.output, hold_start=b.hold_start, auto_feed=self.auto_feed, variant=self.variant,
                     correct=b.monitor.correct, wrong=b.monitor.wrong, failures=b.failures[-6:],
+                    incidents=incidents(b.failures),
                     awaiting_start=b.monitor.awaiting_start, test=test, events=list(self.events),
                     **b.plant.snapshot())
 
