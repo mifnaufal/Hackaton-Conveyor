@@ -6,7 +6,43 @@ Test a QNX conveyor controller before the conveyor exists. A Python model of an 
 - `live.py` + `live.html` show the machine in a browser. You can drive it yourself or watch the same five tests run against the controller on QNX.
 - `make_demo.py` + `replay.html` bundle recorded runs into one offline page.
 
+[![Sorting Line Test Lab demo video](docs/img/video-poster.jpg)](https://youtu.be/ht-WO6ptBCg)
+
+**Demo video (2:18):** [watch on YouTube](https://youtu.be/ht-WO6ptBCg), or the [720p copy in this repo](docs/demo-video-720p.mp4).
+
+**Hackathon category:** Developer Tooling & Host Tools. The whole project was written during the QNX Global Hackathon submission period (first commit 2 December 2026).
+
 **Scope:** simulated control logic. It does not measure physical timing, validate hard real-time deadlines, or certify machine safety. The two bug builds exist only to show what the tests catch; don't deploy them on a machine.
+
+## Screenshots
+
+Live console in the browser, driving the controller on the QNX 8.0 guest. The badge at the top right shows `uname -a` from the guest.
+
+![Live console overview](docs/img/01-hero-overview.jpg)
+
+| The correct controller sorting | Sort bug: a box in the wrong lane |
+|---|---|
+| ![Correct sorting](docs/img/02-correct-sorting-running.jpg) | ![Sort bug](docs/img/04-sort-bug-wrong-lane.jpg) |
+| **Restart bug: belt starts by itself after RESET** | **Automatic tests with a plain-language explanation** |
+| ![Restart bug](docs/img/06-restart-bug-unexpected-start.jpg) | ![Automatic tests](docs/img/08-automatic-tests-and-explanation.jpg) |
+
+Test report: every test against every build.
+
+![Test report matrix](docs/img/09-test-report-matrix.jpg)
+
+`lab.py` against the three builds running on QNX 8.0 under QEMU:
+
+![lab.py runs on QNX](docs/img/11-terminal-qnx-lab-runs.jpg)
+
+Offline replay, jumped to the first broken rule (tick 10):
+
+![Replay at tick 10](docs/img/13-replay-failure-tick-10.jpg)
+
+### Recordings
+
+| Correct controller | Sort bug | Restart bug |
+|---|---|---|
+| ![Correct controller](docs/img/demo-correct.gif) | ![Sort bug](docs/img/demo-sort-bug.gif) | ![Restart bug](docs/img/demo-restart-bug.gif) |
 
 ## The machine
 
@@ -90,6 +126,18 @@ The page:
 The **Engineer view** shows the exact frames exchanged with QNX, the rules, and an event log.
 
 By default it uses the `qemu` preset: `root@127.0.0.1`, port `2240`, and `build/qnx-qemu/ssh/{lab_identity,known_hosts}`. Override with `--target vbox` or `--guest`, `--ssh-port`, `--ssh-dir` for another QNX 8.0 guest. Press Ctrl+C to stop.
+
+## How it uses QNX
+
+| Where | What happens on QNX 8.0 |
+|---|---|
+| `controller/controller.c` | The controller under test. Built with `qcc -Vgcc_ntox86_64`; `#ifdef __QNXNTO__` sets the banner to `CONVEYOR/2 qnx <build>`, so a host build can never pass as a QNX run. |
+| `build.py --qnx` | Cross-compiles all three builds with the QNX SDP 8.0 toolchain into `build/qnx/`. |
+| `qemu/run-qnx-qemu.sh` | Boots the QNX 8.0 x86-64 guest made by `mkqnximage --type=qemu`, with SSH forwarded to `127.0.0.1:2240`. |
+| `lab.py --expect-platform qnx --command ...` | Runs every test against the controller process on the QNX guest over SSH. It marks the run `INVALID` unless the banner says `qnx`. |
+| `live.py` | Checks `uname -a` reports QNX 8.0.0, uploads the builds to `/tmp/conveyor-live/` on the guest, and drives the live console from the real QNX process. |
+
+Output: one PASS / FAIL / INVALID line per test, with the tick and rule that broke (see [QNX 8.0 target verification](#qnx-80-target-verification) for the results).
 
 ## QNX 8.0 target verification
 
